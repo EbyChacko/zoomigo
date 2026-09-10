@@ -1,0 +1,132 @@
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+
+export const schools = sqliteTable('schools', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  address: text('address').notNull(),
+  eircode: text('eircode').notNull(),
+  timezone: text('timezone').notNull().default('Europe/Dublin'),
+  opensAt: text('opens_at').notNull(),
+  closesAt: text('closes_at').notNull(),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+}, (table) => [uniqueIndex('idx_schools_name').on(table.name)]);
+
+export const users = sqliteTable('users', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  authUserId: text('auth_user_id'),
+  email: text('email').notNull(),
+  fullName: text('full_name').notNull(),
+  role: text('role', { enum: ['admin', 'driver', 'parent'] }).notNull(),
+  phone: text('phone'),
+  address: text('address'),
+  eircode: text('eircode'),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdBy: integer('created_by'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+}, (table) => [uniqueIndex('idx_users_email').on(table.email), uniqueIndex('idx_users_auth_user_id').on(table.authUserId), index('idx_users_role_active').on(table.role, table.active)]);
+
+export const schoolMemberships = sqliteTable('school_memberships', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull().references(() => users.id),
+  schoolId: integer('school_id').notNull().references(() => schools.id),
+}, (table) => [uniqueIndex('idx_school_membership_unique').on(table.userId, table.schoolId), index('idx_school_memberships_school').on(table.schoolId)]);
+
+export const children = sqliteTable('children', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  parentId: integer('parent_id').notNull().references(() => users.id),
+  schoolId: integer('school_id').notNull().references(() => schools.id),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name').notNull(),
+  notes: text('notes'),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+}, (table) => [index('idx_children_parent').on(table.parentId), index('idx_children_school').on(table.schoolId)]);
+
+export const driverAvailability = sqliteTable('driver_availability', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  driverId: integer('driver_id').notNull().references(() => users.id),
+  serviceDate: text('service_date').notNull(),
+  availableFrom: text('available_from').notNull(),
+  availableUntil: text('available_until').notNull(),
+  available: integer('available', { mode: 'boolean' }).notNull().default(true),
+}, (table) => [uniqueIndex('idx_driver_availability_slot').on(table.driverId, table.serviceDate), index('idx_driver_availability_date').on(table.serviceDate, table.available)]);
+
+export const pricingRules = sqliteTable('pricing_rules', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  schoolId: integer('school_id').references(() => schools.id),
+  parentId: integer('parent_id').references(() => users.id),
+  pricePerChildPerLeg: real('price_per_child_per_leg').notNull(),
+  effectiveFrom: text('effective_from').notNull(),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdBy: integer('created_by').notNull().references(() => users.id),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+}, (table) => [index('idx_pricing_school_parent_active').on(table.schoolId, table.parentId, table.active)]);
+
+export const trips = sqliteTable('trips', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  parentId: integer('parent_id').notNull().references(() => users.id),
+  schoolId: integer('school_id').notNull().references(() => schools.id),
+  serviceDate: text('service_date').notNull(),
+  pickupTime: text('pickup_time').notNull(),
+  returnTime: text('return_time'),
+  direction: text('direction', { enum: ['school', 'home', 'both'] }).notNull(),
+  pickupAddress: text('pickup_address').notNull(),
+  pickupEircode: text('pickup_eircode').notNull(),
+  childCount: integer('child_count').notNull(),
+  pricePerChildPerLeg: real('price_per_child_per_leg').notNull(),
+  totalPrice: real('total_price').notNull(),
+  status: text('status', { enum: ['awaiting', 'accepted', 'transferred', 'declined', 'completed', 'closed'] }).notNull().default('awaiting'),
+  assignedDriverId: integer('assigned_driver_id').references(() => users.id),
+  closesAt: integer('closes_at', { mode: 'timestamp_ms' }).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+}, (table) => [index('idx_trips_parent_date').on(table.parentId, table.serviceDate), index('idx_trips_driver_date_status').on(table.assignedDriverId, table.serviceDate, table.status), index('idx_trips_school_date').on(table.schoolId, table.serviceDate), index('idx_trips_open_status').on(table.status)]);
+
+export const tripChildren = sqliteTable('trip_children', {
+  tripId: integer('trip_id').notNull().references(() => trips.id),
+  childId: integer('child_id').notNull().references(() => children.id),
+}, (table) => [uniqueIndex('idx_trip_children_unique').on(table.tripId, table.childId), index('idx_trip_children_child').on(table.childId)]);
+
+export const tripTransfers = sqliteTable('trip_transfers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  tripId: integer('trip_id').notNull().references(() => trips.id),
+  fromDriverId: integer('from_driver_id').notNull().references(() => users.id),
+  toDriverId: integer('to_driver_id').references(() => users.id),
+  status: text('status', { enum: ['offered', 'accepted', 'declined', 'unavailable'] }).notNull(),
+  reason: text('reason'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+}, (table) => [index('idx_transfers_trip_status').on(table.tripId, table.status), index('idx_transfers_to_driver').on(table.toDriverId, table.status)]);
+
+export const payments = sqliteTable('payments', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  tripId: integer('trip_id').notNull().references(() => trips.id),
+  parentId: integer('parent_id').notNull().references(() => users.id),
+  receivedByDriverId: integer('received_by_driver_id').notNull().references(() => users.id),
+  amount: real('amount').notNull(),
+  receivedAt: integer('received_at', { mode: 'timestamp_ms' }).notNull(),
+  note: text('note'),
+}, (table) => [index('idx_payments_trip').on(table.tripId), index('idx_payments_parent').on(table.parentId, table.receivedAt)]);
+
+export const notifications = sqliteTable('notifications', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull().references(() => users.id),
+  tripId: integer('trip_id').references(() => trips.id),
+  channel: text('channel', { enum: ['in_app', 'whatsapp_simulated'] }).notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  status: text('status', { enum: ['queued', 'delivered', 'read', 'failed'] }).notNull().default('queued'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  readAt: integer('read_at', { mode: 'timestamp_ms' }),
+}, (table) => [index('idx_notifications_user_status').on(table.userId, table.status, table.createdAt)]);
+
+export const auditEvents = sqliteTable('audit_events', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  actorUserId: integer('actor_user_id').notNull().references(() => users.id),
+  entityType: text('entity_type').notNull(),
+  entityId: integer('entity_id').notNull(),
+  action: text('action').notNull(),
+  detailsJson: text('details_json').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+}, (table) => [index('idx_audit_entity').on(table.entityType, table.entityId, table.createdAt), index('idx_audit_actor').on(table.actorUserId, table.createdAt)]);

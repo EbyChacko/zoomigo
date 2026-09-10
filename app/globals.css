@@ -1,0 +1,118 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-schoolrun);
+  --font-heading: var(--font-schoolrun);
+  --radius-sm: calc(var(--radius) * .65);
+  --radius-md: calc(var(--radius) * .82);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.35);
+  --radius-2xl: calc(var(--radius) * 1.75);
+}
+
+:root {
+  --background: #fff9ea;
+  --foreground: #2f3529;
+  --card: #fff;
+  --card-foreground: #2f3529;
+  --popover: #fff;
+  --popover-foreground: #2f3529;
+  --primary: #ffc928;
+  --primary-foreground: #302b20;
+  --secondary: #e6f4cf;
+  --secondary-foreground: #2f6d3a;
+  --muted: #f5eedc;
+  --muted-foreground: #72796b;
+  --accent: #e6f4cf;
+  --accent-foreground: #2f6d3a;
+  --destructive: #d95745;
+  --border: #eadfbd;
+  --input: #e1d4ae;
+  --ring: #d8ac13;
+  --radius: .9rem;
+}
+
+.dark {
+  --background: #172319;
+  --foreground: #f8f4e6;
+  --card: #203123;
+  --card-foreground: #f8f4e6;
+  --popover: #203123;
+  --popover-foreground: #f8f4e6;
+  --primary: #ffc928;
+  --primary-foreground: #302b20;
+  --secondary: #365a38;
+  --secondary-foreground: #eff8e5;
+  --muted: #293b2b;
+  --muted-foreground: #bdc8b7;
+  --accent: #365a38;
+  --accent-foreground: #eff8e5;
+  --destructive: #ef7968;
+  --border: #3d513f;
+  --input: #465b48;
+  --ring: #ffc928;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { @apply font-sans; }
+  body { @apply bg-background text-foreground; }
+  button { cursor: pointer; }
+}
+
+@layer components {
+  .form-control {
+    @apply h-11 w-full rounded-xl border border-[#e6dcc3] bg-[#fffcf5] px-3 text-sm font-bold outline-none transition focus:border-[#82a66e] focus:ring-2 focus:ring-[#bcd7aa]/40;
+  }
+
+  .action-btn {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-extrabold transition hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0;
+  }
+}
+
+body {
+  background-image: radial-gradient(circle at 8% 12%, rgba(255,201,40,.16) 0 110px, transparent 111px), radial-gradient(circle at 92% 88%, rgba(112,165,82,.14) 0 160px, transparent 161px);
+}
+
+.tomorrow-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 55%;
+  background: radial-gradient(circle at 80% 15%, rgba(255,255,255,.16) 0 5px, transparent 6px), radial-gradient(circle at 50% 85%, rgba(255,201,40,.8) 0 8px, transparent 9px), repeating-radial-gradient(ellipse at 100% 110%, transparent 0 28px, rgba(255,255,255,.08) 30px 32px);
+  pointer-events: none;
+}
+
+.route-line > div:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 30px;
+  height: 38px;
+  border-left: 2px dashed #d9cfae;
+}
+
+@media (max-width: 420px) {
+  .rdp-month_caption { padding-inline: 34px !important; }
+}
