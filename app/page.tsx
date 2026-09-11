@@ -267,7 +267,7 @@ export default function HomePage() {
         }}
         onMenu={() => setMobileNav(!mobileNav)}
       />
-      <div className="mx-auto grid w-full max-w-[1500px] lg:grid-cols-[224px_minmax(0,1fr)]">
+      <div className="w-full lg:pl-[224px]">
         <Sidebar
           role={role}
           open={mobileNav}
@@ -277,7 +277,7 @@ export default function HomePage() {
         />
         <section
           id="dashboard-content"
-          className="min-w-0 px-4 py-7 sm:px-6 lg:px-10 lg:py-10"
+          className="mx-auto min-w-0 max-w-[1276px] px-4 py-7 sm:px-6 lg:px-10 lg:py-10"
         >
           {activeSection === 'account' ? (
             <AccountSettings
@@ -775,7 +775,7 @@ function Sidebar({
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[min(268px,88vw)] flex-col border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-xl transition-transform lg:sticky lg:top-20 lg:z-20 lg:min-h-[calc(100dvh-5rem)] lg:w-auto lg:translate-x-0 lg:pt-7`}
+        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[min(268px,88vw)] flex-col overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-xl transition-transform lg:bottom-0 lg:top-20 lg:z-30 lg:h-[calc(100dvh-5rem)] lg:w-[224px] lg:translate-x-0 lg:pt-7`}
       >
         <button
           onClick={onClose}
