@@ -255,6 +255,37 @@ article.rounded-2xl.border {
   background: transparent !important;
 }
 
+.app-shell {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.content-viewport {
+  height: calc(100dvh - 246px);
+  min-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-bottom: 5rem;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 52px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 calc(100% - 52px),
+    transparent 100%
+  );
+}
+
+.glass-sidebar {
+  background: rgb(255 255 255 / 60%) !important;
+  backdrop-filter: blur(24px) saturate(135%);
+}
+
 main,
 section,
 article,

@@ -15,6 +15,7 @@ import {
   Clock3,
   CreditCard,
   Home,
+  LogOut,
   MapPin,
   Menu,
   MoreHorizontal,
@@ -258,7 +259,6 @@ export default function HomePage() {
         Skip to main content
       </a>
       <Header
-        name={session.fullName ?? 'Zoomigo user'}
         unread={unread}
         onNotifications={() => {
           setNotificationsOpen(true);
@@ -269,6 +269,7 @@ export default function HomePage() {
       <div className="w-full pt-24 lg:pl-[224px]">
         <Sidebar
           role={role}
+          name={session.fullName ?? 'Zoomigo user'}
           open={mobileNav}
           onClose={() => setMobileNav(false)}
           activeSection={activeSection}
@@ -276,7 +277,7 @@ export default function HomePage() {
         />
         <section
           id="dashboard-content"
-          className="mx-auto min-w-0 max-w-[1276px] px-4 py-7 sm:px-6 lg:px-10 lg:py-10"
+          className="content-viewport mx-auto min-w-0 max-w-[1276px] px-4 py-7 sm:px-6 lg:px-10 lg:py-10"
         >
           {activeSection === 'account' ? (
             <AccountSettings
@@ -625,12 +626,10 @@ function AccountSettings({
 }
 
 function Header({
-  name,
   unread,
   onNotifications,
   onMenu,
 }: {
-  name: string;
   unread: number;
   onNotifications: () => void;
   onMenu: () => void;
@@ -639,6 +638,7 @@ function Header({
     <header className="floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl sm:left-5 sm:right-5 lg:left-[244px] lg:right-5">
       <div className="mx-auto flex h-16 max-w-[1276px] items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex items-center gap-2 sm:gap-3">
+          <ZoomigoLogo className="w-32 sm:w-40" />
           <button
             aria-label="Open menu"
             onClick={onMenu}
@@ -646,7 +646,6 @@ function Header({
           >
             <Menu className="size-5" />
           </button>
-          <ZoomigoLogo className="w-32 sm:w-40" />
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -661,21 +660,6 @@ function Header({
               </span>
             )}
           </button>
-          <a
-            href="/signout-with-chatgpt?return_to=%2F"
-            target="_top"
-            title="Sign out"
-            className="hidden min-h-11 items-center gap-2 rounded-xl border border-border bg-white py-1.5 pl-1.5 pr-3 text-sm font-bold transition hover:bg-muted sm:flex"
-          >
-            <span className="grid size-7 place-items-center rounded-lg bg-[#e4f2cd] text-xs">
-              {name
-                .split(' ')
-                .map((part) => part[0])
-                .join('')
-                .slice(0, 2)}
-            </span>
-            <span className="max-w-40 truncate">{name}</span>
-          </a>
         </div>
       </div>
     </header>
@@ -684,12 +668,14 @@ function Header({
 
 function Sidebar({
   role,
+  name,
   open,
   onClose,
   activeSection,
   onNavigate,
 }: {
   role: Role;
+  name: string;
   open: boolean;
   onClose: () => void;
   activeSection: string;
@@ -759,7 +745,7 @@ function Sidebar({
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[min(268px,88vw)] flex-col overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-xl transition-transform lg:bottom-0 lg:top-0 lg:z-30 lg:h-dvh lg:w-[224px] lg:translate-x-0 lg:pt-7`}
+        className={`${open ? 'translate-x-0' : '-translate-x-full'} glass-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(268px,88vw)] flex-col overflow-y-auto border-r border-white/80 bg-white/60 px-4 pb-6 pt-20 text-[#202A44] shadow-2xl backdrop-blur-2xl transition-transform lg:bottom-0 lg:top-0 lg:z-30 lg:h-dvh lg:w-[224px] lg:translate-x-0 lg:pt-7`}
       >
         <button
           onClick={onClose}
@@ -768,10 +754,34 @@ function Sidebar({
         >
           <X className="size-4" />
         </button>
+        <div className="mb-6 rounded-2xl border border-white/80 bg-white/55 p-3 shadow-sm backdrop-blur-xl">
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#FFE66D] text-sm font-black text-[#202A44]">
+              {name
+                .split(' ')
+                .map((part) => part[0])
+                .join('')
+                .slice(0, 2)}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-black">{name}</p>
+              <p className="text-xs font-bold capitalize text-[#6C4BD3]">
+                {role} role
+              </p>
+            </div>
+          </div>
+          <a
+            href="/signout-with-chatgpt?return_to=%2F"
+            target="_top"
+            className="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/80 bg-white/60 px-3 text-sm font-bold transition hover:bg-white"
+          >
+            <LogOut className="size-4" /> Sign out
+          </a>
+        </div>
         <nav className="space-y-1.5" aria-label={`${role} navigation`}>
           {menus[role].map((group) => (
             <div key={group.title} className="mb-5 last:mb-0">
-              <p className="mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#d6ebc8]">
+              <p className="mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#6C4BD3]">
                 {group.title}
               </p>
               <div className="space-y-1.5">
@@ -782,7 +792,7 @@ function Sidebar({
                       onNavigate(section);
                       onClose();
                     }}
-                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-bold transition ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white text-[#173d25] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
+                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-bold transition ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-[#202A44]/75 hover:bg-white/55 hover:text-[#202A44]'}`}
                   >
                     <Icon className="size-[18px]" />
                     {label}
@@ -792,8 +802,8 @@ function Sidebar({
             </div>
           ))}
         </nav>
-        <div className="mt-auto rounded-2xl border border-white/15 bg-white/10 p-5 text-white">
-          <p className="text-sm font-bold text-white/70">Zoomigo support</p>
+        <div className="mt-auto rounded-2xl border border-white/80 bg-white/45 p-5 text-[#202A44] backdrop-blur-xl">
+          <p className="text-sm font-bold text-[#6C4BD3]">Zoomigo support</p>
           <p className="mt-1 text-sm font-extrabold">
             Help is always close by.
           </p>
