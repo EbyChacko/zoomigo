@@ -713,26 +713,58 @@ function Sidebar({
 }) {
   const menus = {
     parent: [
-      ['Booking', 'parent-booking', Home],
-      ['Fees & payments', 'parent-payments', CreditCard],
-      ['Personal account', 'account', Settings],
+      {
+        title: 'Parent role',
+        items: [
+          ['Booking', 'parent-booking', Home],
+          ['Fees & payments', 'parent-payments', CreditCard],
+          ['Personal account', 'account', Settings],
+        ],
+      },
     ],
     driver: [
-      ['Trip details', 'driver-trips', Route],
-      ['Fees & payments', 'driver-payments', WalletCards],
-      ['Parent booking', 'parent-booking', Home],
-      ['Personal account', 'account', Settings],
+      {
+        title: 'Driver role',
+        items: [
+          ['Trip details', 'driver-trips', Route],
+          ['Fees & payments', 'driver-payments', WalletCards],
+        ],
+      },
+      {
+        title: 'Parent role',
+        items: [
+          ['Booking', 'parent-booking', Home],
+          ['Fees & payments', 'parent-payments', CreditCard],
+        ],
+      },
+      { title: 'Account', items: [['Personal account', 'account', Settings]] },
     ],
     admin: [
-      ['Dashboard', 'admin-dashboard', Home],
-      ['Parent · booking', 'parent-booking', Home],
-      ['Driver · trip details', 'driver-trips', Route],
-      ['Fees & payments', 'admin-payments', WalletCards],
-      ['School details', 'admin-schools', School],
-      ['Trip fees', 'admin-pricing', CircleEuro],
-      ['Accounts', 'admin-accounts', Users],
-      ['Personal account', 'account', Settings],
-      ['Audit log', 'admin-audit', ShieldCheck],
+      {
+        title: 'Admin role',
+        items: [
+          ['Dashboard', 'admin-dashboard', Home],
+          ['School details', 'admin-schools', School],
+          ['Trip fees', 'admin-pricing', CircleEuro],
+          ['Driver & parent accounts', 'admin-accounts', Users],
+          ['Audit log', 'admin-audit', ShieldCheck],
+        ],
+      },
+      {
+        title: 'Driver role',
+        items: [
+          ['Trip details', 'driver-trips', Route],
+          ['Fees & payments', 'admin-payments', WalletCards],
+        ],
+      },
+      {
+        title: 'Parent role',
+        items: [
+          ['Booking', 'parent-booking', Home],
+          ['Fees & payments', 'parent-payments', CreditCard],
+        ],
+      },
+      { title: 'Account', items: [['Personal account', 'account', Settings]] },
     ],
   } as const;
   return (
@@ -753,18 +785,27 @@ function Sidebar({
           <X className="size-4" />
         </button>
         <nav className="space-y-1.5" aria-label={`${role} navigation`}>
-          {menus[role].map(([label, section, Icon], index) => (
-            <button
-              key={section}
-              onClick={() => {
-                onNavigate(section);
-                onClose();
-              }}
-              className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-bold transition ${activeSection === section || (index === 0 && activeSection === 'dashboard') ? 'bg-white text-[#173d25] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
-            >
-              <Icon className="size-[18px]" />
-              {label}
-            </button>
+          {menus[role].map((group) => (
+            <div key={group.title} className="mb-5 last:mb-0">
+              <p className="mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#d6ebc8]">
+                {group.title}
+              </p>
+              <div className="space-y-1.5">
+                {group.items.map(([label, section, Icon]) => (
+                  <button
+                    key={section}
+                    onClick={() => {
+                      onNavigate(section);
+                      onClose();
+                    }}
+                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-bold transition ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white text-[#173d25] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
+                  >
+                    <Icon className="size-[18px]" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
         <div className="mt-auto rounded-2xl border border-white/15 bg-white/10 p-5 text-white">
