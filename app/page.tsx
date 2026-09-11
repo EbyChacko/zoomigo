@@ -636,31 +636,29 @@ function Header({
 }) {
   return (
     <header className="floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl sm:left-5 sm:right-5 lg:left-[284px] lg:right-5">
-      <div className="mx-auto flex h-16 max-w-[1276px] items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <ZoomigoLogo className="w-32 sm:w-40" />
-          <button
-            aria-label="Open menu"
-            onClick={onMenu}
-            className="icon-button lg:hidden"
-          >
-            <Menu className="size-5" />
-          </button>
+      <div className="mx-auto grid h-16 max-w-[1276px] grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-3 sm:px-4 lg:grid-cols-[minmax(0,1fr)_44px] lg:px-6">
+        <button
+          aria-label="Open menu"
+          onClick={onMenu}
+          className="icon-button lg:hidden"
+        >
+          <Menu className="size-5" />
+        </button>
+        <div className="flex min-w-0 justify-center lg:justify-start">
+          <ZoomigoLogo className="w-28 sm:w-36 lg:w-40" />
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            aria-label="Open notifications"
-            onClick={onNotifications}
-            className="icon-button relative"
-          >
-            <Bell className="size-[18px]" />
-            {unread > 0 && (
-              <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-destructive text-xs font-bold text-white ring-2 ring-white">
-                {unread}
-              </span>
-            )}
-          </button>
-        </div>
+        <button
+          aria-label="Open notifications"
+          onClick={onNotifications}
+          className="icon-button relative justify-self-end"
+        >
+          <Bell className="size-[18px]" />
+          {unread > 0 && (
+            <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-destructive text-xs font-bold text-white ring-2 ring-white">
+              {unread}
+            </span>
+          )}
+        </button>
       </div>
     </header>
   );
