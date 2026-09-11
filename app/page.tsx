@@ -258,7 +258,6 @@ export default function HomePage() {
         Skip to main content
       </a>
       <Header
-        role={role}
         name={session.fullName ?? 'Zoomigo user'}
         unread={unread}
         onNotifications={() => {
@@ -267,7 +266,7 @@ export default function HomePage() {
         }}
         onMenu={() => setMobileNav(!mobileNav)}
       />
-      <div className="w-full lg:pl-[224px]">
+      <div className="w-full pt-24 lg:pl-[224px]">
         <Sidebar
           role={role}
           open={mobileNav}
@@ -626,21 +625,19 @@ function AccountSettings({
 }
 
 function Header({
-  role,
   name,
   unread,
   onNotifications,
   onMenu,
 }: {
-  role: Role;
   name: string;
   unread: number;
   onNotifications: () => void;
   onMenu: () => void;
 }) {
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur-xl">
-      <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl sm:left-5 sm:right-5 lg:left-[244px] lg:right-5">
+      <div className="mx-auto flex h-16 max-w-[1276px] items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             aria-label="Open menu"
@@ -650,14 +647,6 @@ function Header({
             <Menu className="size-5" />
           </button>
           <ZoomigoLogo className="w-32 sm:w-40" />
-          <div className="hidden lg:block">
-            <p className="mt-1 hidden text-xs font-bold uppercase tracking-[.12em] text-muted-foreground sm:block">
-              Your friendly travel Companion.
-            </p>
-          </div>
-        </div>
-        <div className="hidden rounded-full border border-white/60 bg-white/70 px-4 py-2 text-sm font-bold capitalize shadow-sm backdrop-blur-xl sm:block">
-          {role} account
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -770,7 +759,7 @@ function Sidebar({
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[min(268px,88vw)] flex-col overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-xl transition-transform lg:bottom-0 lg:top-20 lg:z-30 lg:h-[calc(100dvh-5rem)] lg:w-[224px] lg:translate-x-0 lg:pt-7`}
+        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[min(268px,88vw)] flex-col overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-xl transition-transform lg:bottom-0 lg:top-0 lg:z-30 lg:h-dvh lg:w-[224px] lg:translate-x-0 lg:pt-7`}
       >
         <button
           onClick={onClose}

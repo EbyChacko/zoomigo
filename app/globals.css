@@ -239,7 +239,7 @@ article.rounded-2xl.border {
   box-shadow: 0 8px 28px rgb(32 51 36 / 6%);
 }
 
-header.sticky {
+.floating-navbar {
   background: rgb(255 255 255 / 64%) !important;
   backdrop-filter: blur(22px);
 }
