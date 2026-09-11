@@ -15,21 +15,22 @@ const nunito = Nunito_Sans({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://schoolrun-kids-taxi.cybe1990.chatgpt.site'),
+  metadataBase: new URL('https://zoomigo.cybe1990.chatgpt.site'),
   title: 'Zoomigo — Your friendly travel Companion.',
   description:
     'School taxi trips, drivers and payments — beautifully organised for every family.',
   openGraph: {
     title: 'Zoomigo',
     description: 'Every school day, beautifully organised.',
-    images: ['/og.png'],
+    images: ['/zoomigo-logo.png'],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Zoomigo',
     description: 'Every school day, beautifully organised.',
-    images: ['/og.png'],
+    images: ['/zoomigo-logo.png'],
   },
+  icons: { icon: '/zoomigo-logo.png', apple: '/zoomigo-logo.png' },
 };
 
 export default function RootLayout({

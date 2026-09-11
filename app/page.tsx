@@ -335,10 +335,7 @@ function AuthScreen() {
     <main className="auth-shell">
       <div className="auth-backdrop" />
       <section className="auth-card">
-        <div className="brand-mark mx-auto">
-          <CarFront className="size-6" />
-        </div>
-        <p className="eyebrow mt-5 text-[#FF6B2C]">Zoomigo</p>
+        <ZoomigoLogo className="mx-auto w-56" />
         <h1 className="mt-2 text-4xl font-bold tracking-tight">
           Your friendly travel Companion.
         </h1>
@@ -407,6 +404,7 @@ function SignupScreen({
     <main className="auth-shell">
       <div className="auth-backdrop" />
       <section className="auth-card wide">
+        <ZoomigoLogo className="mb-6 w-48" />
         <p className="eyebrow text-[#FF6B2C]">Create your Zoomigo account</p>
         <h1 className="mt-2 text-3xl font-bold">How will you use Zoomigo?</h1>
         <p className="mt-2 text-muted-foreground">
@@ -501,6 +499,7 @@ function ApprovalScreen({ status }: { status: 'pending' | 'rejected' }) {
     <main className="auth-shell">
       <div className="auth-backdrop" />
       <section className="auth-card text-center">
+        <ZoomigoLogo className="mx-auto mb-6 w-48" />
         <span
           className={`mx-auto grid size-16 place-items-center rounded-2xl ${status === 'pending' ? 'bg-[#fff1bd] text-[#765700]' : 'bg-[#fde4df] text-[#96372d]'}`}
         >
@@ -534,6 +533,7 @@ function LoadingScreen() {
   return (
     <main className="auth-shell" aria-busy="true">
       <section className="auth-card text-center">
+        <ZoomigoLogo className="mx-auto mb-6 w-48" />
         <span className="mx-auto block size-10 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
         <p className="mt-4 font-bold">Loading your Zoomigo account…</p>
       </section>
@@ -649,13 +649,8 @@ function Header({
           >
             <Menu className="size-5" />
           </button>
-          <div className="grid size-11 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_4px_0_#c79d16]">
-            <CarFront className="size-5" strokeWidth={2.4} />
-          </div>
-          <div className="hidden sm:block">
-            <p className="font-heading text-xl font-bold leading-none">
-              Zoomigo
-            </p>
+          <ZoomigoLogo className="w-32 sm:w-40" />
+          <div className="hidden lg:block">
             <p className="mt-1 hidden text-xs font-bold uppercase tracking-[.12em] text-muted-foreground sm:block">
               Your friendly travel Companion.
             </p>
@@ -2284,6 +2279,19 @@ function NotificationPanel({
         </div>
       </aside>
     </>
+  );
+}
+
+function ZoomigoLogo({ className = '' }: { className?: string }) {
+  return (
+    <Image
+      src="/zoomigo-logo.png"
+      alt="Zoomigo"
+      width={1929}
+      height={506}
+      priority
+      className={`h-auto object-contain ${className}`}
+    />
   );
 }
 
