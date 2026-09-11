@@ -266,7 +266,7 @@ export default function HomePage() {
   const activeWorkspace = views.includes(workspace) ? workspace : views[0];
 
   return (
-    <main className="min-h-dvh bg-background text-foreground">
+    <main className="min-h-dvh overflow-x-clip bg-background text-foreground">
       <a href="#dashboard-content" className="skip-link">
         Skip to main content
       </a>
@@ -280,7 +280,7 @@ export default function HomePage() {
         }}
         onMenu={() => setMobileNav(!mobileNav)}
       />
-      <div className="mx-auto grid max-w-[1500px] lg:grid-cols-[224px_minmax(0,1fr)]">
+      <div className="mx-auto grid w-full max-w-[1500px] lg:grid-cols-[224px_minmax(0,1fr)]">
         <Sidebar
           role={role}
           open={mobileNav}
@@ -580,7 +580,7 @@ function Header({
             <CarFront className="size-5" strokeWidth={2.4} />
           </div>
           <div className="hidden sm:block">
-            <p className="font-heading text-xl font-bold leading-none tracking-tight">
+            <p className="font-heading text-xl font-bold leading-none">
               SchoolRun
             </p>
             <p className="mt-1 hidden text-xs font-bold uppercase tracking-[.12em] text-muted-foreground sm:block">
@@ -617,7 +617,7 @@ function Header({
                 .join('')
                 .slice(0, 2)}
             </span>
-            <span>{name}</span>
+            <span className="max-w-40 truncate">{name}</span>
           </a>
         </div>
       </div>
@@ -664,7 +664,7 @@ function Sidebar({
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[268px] flex-col border-r border-white/10 bg-[#173d25] px-4 pb-6 pt-20 text-white transition-transform lg:sticky lg:top-20 lg:z-20 lg:min-h-[calc(100dvh-5rem)] lg:w-auto lg:translate-x-0 lg:pt-7`}
+        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[min(268px,88vw)] flex-col border-r border-white/10 bg-[#173d25] px-4 pb-6 pt-20 text-white transition-transform lg:sticky lg:top-20 lg:z-20 lg:min-h-[calc(100dvh-5rem)] lg:w-auto lg:translate-x-0 lg:pt-7`}
       >
         <button
           onClick={onClose}
@@ -779,7 +779,7 @@ function TomorrowCard({
             </span>
           </div>
         </div>
-        <div className="flex min-w-[240px] items-center gap-3 rounded-2xl bg-white p-3 text-[#25331f] shadow-xl">
+        <div className="flex w-full min-w-0 items-center gap-3 rounded-2xl bg-white p-3 text-[#25331f] shadow-xl md:w-auto md:min-w-[240px]">
           <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#ffe38a] text-base font-bold text-[#173d25]">
             {accountRole === 'driver' ? 'AM' : 'JO'}
           </span>
@@ -1084,7 +1084,7 @@ function ParentDashboard({
                   />
                 </Field>
               </div>
-              <div className="mt-4 grid grid-cols-[1fr_120px] gap-3">
+              <div className="mt-4 grid gap-3 min-[380px]:grid-cols-[1fr_120px]">
                 <Field label="Pickup address">
                   <input
                     value={address}
@@ -1285,9 +1285,11 @@ function DriverDashboard({
                     <Status status={trip.status} />
                     <DirectionBadge direction={trip.direction} />
                   </div>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <MapPin className="size-3.5" />
-                    {trip.address}, {trip.eircode} → {trip.school}
+                  <p className="text-wrap-safe mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
+                    <MapPin className="mt-0.5 size-3.5 shrink-0" />
+                    <span>
+                      {trip.address}, {trip.eircode} → {trip.school}
+                    </span>
                   </p>
                   <p className="mt-1 text-xs font-bold text-[#56644e]">
                     Parent: {trip.parent} · {trip.children.length}{' '}
@@ -1376,7 +1378,7 @@ function DriverDashboard({
                   <p className="text-sm font-black">
                     {trip.time} · {trip.children.join(' & ')}
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-wrap-safe text-xs text-muted-foreground">
                     {trip.address} → {trip.school}
                   </p>
                 </div>
@@ -1397,7 +1399,7 @@ function DriverDashboard({
               >
                 <div>
                   <p className="text-sm font-black">{trip.parent}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-wrap-safe text-xs text-muted-foreground">
                     Paid {euro.format(trip.paid)} of {euro.format(trip.total)}
                   </p>
                 </div>
@@ -1554,11 +1556,11 @@ function AdminDashboard({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="font-bold">{signup.fullName}</p>
-                  <p className="truncate text-sm text-muted-foreground">
+                  <p className="text-wrap-safe text-sm text-muted-foreground">
                     {signup.email} · {signup.role}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     className="action-btn bg-primary text-primary-foreground"
@@ -1638,7 +1640,7 @@ function AdminDashboard({
               title="Trip operations"
               subtitle="All schools and statuses"
             />
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:flex">
               <button
                 type="button"
                 onClick={() => setSearchOpen((open) => !open)}
@@ -1667,8 +1669,23 @@ function AdminDashboard({
               />
             </Field>
           )}
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left">
+          <div className="mt-4 grid gap-3 md:hidden">
+            {filteredTrips.map((trip) => (
+              <AdminTripCard
+                key={trip.id}
+                trip={trip}
+                onReassign={() =>
+                  updateTrip(
+                    trip.id,
+                    { driver: 'Luca Rossi', status: 'transferred' },
+                    'Trip manually reassigned to Luca Rossi.',
+                  )
+                }
+              />
+            ))}
+          </div>
+          <div className="mt-4 hidden md:block">
+            <table className="w-full text-left">
               <thead>
                 <tr className="border-b border-border text-sm text-muted-foreground">
                   <th className="pb-3 font-extrabold">Trip</th>
@@ -1798,7 +1815,7 @@ function AdminDashboard({
               title="Pricing"
               subtitle="Default price per child, per one-way trip."
             />
-            <div className="mt-4 flex items-end gap-3">
+            <div className="mt-4 grid gap-3 min-[420px]:grid-cols-[1fr_auto] min-[420px]:items-end">
               <Field label="Default fare">
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 font-black">
@@ -1816,7 +1833,7 @@ function AdminDashboard({
               </Field>
               <button
                 onClick={savePrice}
-                className="mb-px h-11 rounded-xl bg-[#2f6d3a] px-4 text-xs font-extrabold text-white"
+                className="h-11 rounded-xl bg-[#2f6d3a] px-4 text-xs font-extrabold text-white"
               >
                 Save price
               </button>
@@ -1841,15 +1858,15 @@ function AdminDashboard({
             ].map((school, i) => (
               <div
                 key={school}
-                className="flex items-center justify-between rounded-xl bg-[#faf7ec] p-3"
+                className="flex items-center justify-between gap-3 rounded-xl bg-[#faf7ec] p-3"
               >
                 <div className="flex items-center gap-3">
                   <span className="grid size-9 place-items-center rounded-xl bg-[#e4f1d5]">
                     <School className="size-4 text-[#2f6d3a]" />
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-black">{school}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-wrap-safe text-xs text-muted-foreground">
                       {i === 1 ? '08:30–15:00' : '08:45–14:35'} · Europe/Dublin
                     </p>
                   </div>
@@ -1897,6 +1914,58 @@ function AdminDashboard({
         </Card>
       </div>
     </>
+  );
+}
+
+function AdminTripCard({
+  trip,
+  onReassign,
+}: {
+  trip: Trip;
+  onReassign: () => void;
+}) {
+  return (
+    <article className="rounded-2xl border border-[#eee4cd] bg-white/80 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-wrap-safe text-sm font-black">
+            {trip.shortDate} · {trip.time}
+          </p>
+          <p className="text-wrap-safe mt-1 text-xs text-muted-foreground">
+            {trip.school}
+          </p>
+        </div>
+        <Status status={trip.status} />
+      </div>
+      <div className="mt-3 grid gap-3 rounded-xl bg-[#fffaf0]/80 p-3 text-sm">
+        <div>
+          <p className="text-xs font-bold uppercase text-muted-foreground">
+            Family
+          </p>
+          <p className="text-wrap-safe font-black">{trip.parent}</p>
+          <p className="text-wrap-safe text-xs text-muted-foreground">
+            {trip.children.join(', ')}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-bold uppercase text-muted-foreground">
+            Driver
+          </p>
+          <p className="text-wrap-safe font-black">{trip.driver}</p>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-[#eadfbd] pt-3">
+          <strong>{euro.format(trip.total)}</strong>
+          <button
+            type="button"
+            onClick={onReassign}
+            className="action-btn border border-[#dfd5bc] bg-white px-3"
+          >
+            <ArrowRightLeft className="size-4" />
+            Reassign
+          </button>
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -1964,7 +2033,7 @@ function NotificationPanel({
         onClick={onClose}
         className="fixed inset-0 z-50 bg-black/20 backdrop-blur-[2px]"
       />
-      <aside className="fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto bg-background p-6 shadow-2xl sm:p-8">
+      <aside className="fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto bg-background p-4 shadow-2xl sm:p-8">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm font-bold uppercase tracking-[.12em] text-primary">
@@ -2003,7 +2072,7 @@ function NotificationPanel({
                 </span>
                 <div>
                   <p className="text-base font-bold">{title}</p>
-                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  <p className="text-wrap-safe mt-1 text-sm leading-6 text-muted-foreground">
                     {body}
                   </p>
                   <p className="mt-2 flex items-center gap-1 text-sm font-bold text-primary">
@@ -2067,7 +2136,7 @@ function Card({
 }) {
   return (
     <section
-      className={`rounded-2xl border border-border bg-white p-5 shadow-[0_10px_30px_rgba(35,51,38,.07)] sm:p-6 ${className}`}
+      className={`w-full rounded-2xl border border-border bg-white p-4 shadow-[0_10px_30px_rgba(35,51,38,.07)] sm:p-6 ${className}`}
     >
       {children}
     </section>
@@ -2160,20 +2229,22 @@ function TripMini({ trip }: { trip: Trip }) {
           <p className="text-sm font-black">
             {trip.shortDate} · {trip.time}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">{trip.school}</p>
+          <p className="text-wrap-safe mt-1 text-xs text-muted-foreground">
+            {trip.school}
+          </p>
         </div>
         <Status status={trip.status} />
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <DirectionBadge direction={trip.direction} />
-        <span className="inline-flex min-h-7 items-center rounded-full bg-muted px-2.5 text-xs font-bold">
+        <span className="text-wrap-safe inline-flex min-h-7 items-center rounded-full bg-muted px-2.5 text-xs font-bold">
           {trip.children.join(' & ')}
         </span>
       </div>
       <div className="mt-3 flex items-center justify-between border-t border-[#eee6d4] pt-3">
         <div>
           <p className="text-sm text-muted-foreground">Driver</p>
-          <p className="mt-1 text-sm font-bold">{trip.driver}</p>
+          <p className="text-wrap-safe mt-1 text-sm font-bold">{trip.driver}</p>
         </div>
         <div className="text-right">
           <p className="text-sm text-muted-foreground">Balance</p>
@@ -2210,7 +2281,9 @@ function Stat({
       >
         <Icon className="size-4" />
       </div>
-      <p className="text-xl font-bold tabular-nums sm:text-2xl">{value}</p>
+      <p className="text-wrap-safe text-xl font-bold tabular-nums sm:text-2xl">
+        {value}
+      </p>
       <p className="text-sm text-muted-foreground">{label}</p>
     </article>
   );

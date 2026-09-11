@@ -83,12 +83,16 @@
   html {
     @apply font-sans;
     font-size: 16px;
+    width: 100%;
+    overflow-x: clip;
   }
 
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-schoolrun), system-ui, sans-serif;
     min-width: 320px;
+    max-width: 100%;
+    overflow-x: clip;
     line-height: 1.5;
     background-image:
       linear-gradient(120deg, rgb(255 250 228 / 90%), rgb(248 244 225 / 78%)),
@@ -134,7 +138,12 @@
   }
 
   .action-btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-bold transition-[background-color,color,box-shadow] hover:shadow-sm active:shadow-none;
+    @apply inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition-[background-color,color,box-shadow] hover:shadow-sm active:shadow-none;
+  }
+
+  .action-btn svg,
+  .icon-button svg {
+    @apply shrink-0;
   }
 
   .icon-button {
@@ -147,26 +156,46 @@
 
   .auth-backdrop {
     @apply fixed inset-0 -z-10 bg-cover bg-center;
-    background-image: linear-gradient(120deg, rgb(255 249 224 / 70%), rgb(255 253 242 / 48%)), url('/schoolrun-hero.png');
+    background-image:
+      linear-gradient(120deg, rgb(255 249 224 / 70%), rgb(255 253 242 / 48%)),
+      url('/schoolrun-hero.png');
   }
 
   .auth-card {
-    @apply w-full max-w-lg rounded-3xl border border-white/75 bg-white/75 p-6 shadow-[0_24px_80px_rgb(41_59_34_/_18%)] backdrop-blur-2xl sm:p-9;
+    @apply w-full max-w-lg rounded-3xl border border-white/75 bg-white/75 p-5 shadow-[0_24px_80px_rgb(41_59_34_/_18%)] backdrop-blur-2xl sm:p-9;
   }
 
-  .auth-card.wide { @apply max-w-2xl; }
-  .auth-primary, .auth-secondary { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-base font-bold transition-colors; }
-  .auth-primary { @apply bg-primary text-primary-foreground hover:bg-[#1b4929]; }
-  .auth-secondary { @apply border border-white/80 bg-white/75 text-foreground hover:bg-white; }
-  .role-choice { @apply flex min-h-20 items-center justify-center gap-3 rounded-2xl border-2 border-white/80 bg-white/65 text-base font-bold capitalize transition-all; }
-  .role-choice.selected { @apply border-primary bg-secondary text-primary shadow-sm; }
+  .auth-card.wide {
+    @apply max-w-2xl;
+  }
+  .auth-primary,
+  .auth-secondary {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-base font-bold transition-colors;
+  }
+  .auth-primary {
+    @apply bg-primary text-primary-foreground hover:bg-[#1b4929];
+  }
+  .auth-secondary {
+    @apply border border-white/80 bg-white/75 text-foreground hover:bg-white;
+  }
+  .role-choice {
+    @apply flex min-h-20 items-center justify-center gap-3 rounded-2xl border-2 border-white/80 bg-white/65 text-base font-bold capitalize transition-all;
+  }
+  .role-choice.selected {
+    @apply border-primary bg-secondary text-primary shadow-sm;
+  }
 }
 
 .tomorrow-card::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgb(23 61 37 / 100%) 0%, rgb(23 61 37 / 90%) 54%, rgb(23 61 37 / 35%) 100%);
+  background: linear-gradient(
+    90deg,
+    rgb(23 61 37 / 100%) 0%,
+    rgb(23 61 37 / 90%) 54%,
+    rgb(23 61 37 / 35%) 100%
+  );
   pointer-events: none;
 }
 
@@ -186,9 +215,30 @@ article.rounded-2xl.border {
   box-shadow: 0 8px 28px rgb(32 51 36 / 6%);
 }
 
-header.sticky { background: rgb(255 255 255 / 72%) !important; backdrop-filter: blur(22px); }
+header.sticky {
+  background: rgb(255 255 255 / 72%) !important;
+  backdrop-filter: blur(22px);
+}
 section.rounded-2xl.border,
-article.rounded-2xl.border { background-color: rgb(255 255 255 / 78%) !important; backdrop-filter: blur(20px); border-color: rgb(255 255 255 / 72%) !important; }
+article.rounded-2xl.border {
+  background-color: rgb(255 255 255 / 78%) !important;
+  backdrop-filter: blur(20px);
+  border-color: rgb(255 255 255 / 72%) !important;
+}
+
+main,
+section,
+article,
+aside,
+header,
+div {
+  min-width: 0;
+}
+
+.text-wrap-safe {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
 
 table th,
 table td {
@@ -204,12 +254,20 @@ table tbody tr:hover {
 }
 
 @media (max-width: 640px) {
+  body {
+    background-attachment: scroll;
+  }
+
   .rdp-month_caption {
     padding-inline: 34px !important;
   }
 
   table {
     font-size: 0.9375rem;
+  }
+
+  .tomorrow-card::after {
+    background: rgb(23 61 37 / 86%);
   }
 }
 
