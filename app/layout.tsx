@@ -1,26 +1,32 @@
 import type { Metadata } from 'next';
-import { Atkinson_Hyperlegible } from 'next/font/google';
+import { Fredoka, Nunito_Sans } from 'next/font/google';
 import './globals.css';
 
-const atkinson = Atkinson_Hyperlegible({
-  variable: '--font-schoolrun',
+const fredoka = Fredoka({
+  variable: '--font-zoomigo-display',
   subsets: ['latin'],
-  weight: ['400', '700'],
+  weight: ['400', '500', '600', '700'],
+});
+
+const nunito = Nunito_Sans({
+  variable: '--font-zoomigo-body',
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://schoolrun-kids-taxi.cybe1990.chatgpt.site'),
-  title: 'SchoolRun — Safe rides, happy days',
+  title: 'Zoomigo — Your friendly travel Companion.',
   description:
     'School taxi trips, drivers and payments — beautifully organised for every family.',
   openGraph: {
-    title: 'SchoolRun',
+    title: 'Zoomigo',
     description: 'Every school day, beautifully organised.',
     images: ['/og.png'],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'SchoolRun',
+    title: 'Zoomigo',
     description: 'Every school day, beautifully organised.',
     images: ['/og.png'],
   },
@@ -31,7 +37,9 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${atkinson.variable} antialiased`}>{children}</body>
+      <body className={`${fredoka.variable} ${nunito.variable} antialiased`}>
+        {children}
+      </body>
     </html>
   );
 }

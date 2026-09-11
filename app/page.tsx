@@ -259,7 +259,7 @@ export default function HomePage() {
       </a>
       <Header
         role={role}
-        name={session.fullName ?? 'SchoolRun user'}
+        name={session.fullName ?? 'Zoomigo user'}
         unread={unread}
         onNotifications={() => {
           setNotificationsOpen(true);
@@ -338,9 +338,9 @@ function AuthScreen() {
         <div className="brand-mark mx-auto">
           <CarFront className="size-6" />
         </div>
-        <p className="eyebrow mt-5">SchoolRun</p>
+        <p className="eyebrow mt-5 text-[#FF6B2C]">Zoomigo</p>
         <h1 className="mt-2 text-4xl font-bold tracking-tight">
-          One account. One clear journey.
+          Your friendly travel Companion.
         </h1>
         <p className="mt-4 text-lg text-muted-foreground">
           Sign in securely to see only the tools and school-trip information
@@ -407,12 +407,12 @@ function SignupScreen({
     <main className="auth-shell">
       <div className="auth-backdrop" />
       <section className="auth-card wide">
-        <p className="eyebrow">Create your SchoolRun account</p>
-        <h1 className="mt-2 text-3xl font-bold">How will you use SchoolRun?</h1>
+        <p className="eyebrow text-[#FF6B2C]">Create your Zoomigo account</p>
+        <h1 className="mt-2 text-3xl font-bold">How will you use Zoomigo?</h1>
         <p className="mt-2 text-muted-foreground">
           Signed in as{' '}
           <span className="font-bold text-foreground">{session.email}</span>.
-          This verified email will be used for your SchoolRun account.
+          This verified email will be used for your Zoomigo account.
         </p>
         <fieldset className="mt-6">
           <legend className="field-label">Account type</legend>
@@ -516,7 +516,7 @@ function ApprovalScreen({ status }: { status: 'pending' | 'rejected' }) {
         <p className="mt-3 text-muted-foreground">
           {status === 'pending'
             ? 'An administrator has been notified. Return after your account is approved.'
-            : 'Please contact your SchoolRun administrator for help.'}
+            : 'Please contact your Zoomigo administrator for help.'}
         </p>
         <a
           href="/signout-with-chatgpt?return_to=%2F"
@@ -535,7 +535,7 @@ function LoadingScreen() {
     <main className="auth-shell" aria-busy="true">
       <section className="auth-card text-center">
         <span className="mx-auto block size-10 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
-        <p className="mt-4 font-bold">Loading your SchoolRun account…</p>
+        <p className="mt-4 font-bold">Loading your Zoomigo account…</p>
       </section>
     </main>
   );
@@ -654,10 +654,10 @@ function Header({
           </div>
           <div className="hidden sm:block">
             <p className="font-heading text-xl font-bold leading-none">
-              SchoolRun
+              Zoomigo
             </p>
             <p className="mt-1 hidden text-xs font-bold uppercase tracking-[.12em] text-muted-foreground sm:block">
-              Safe rides, happy days
+              Your friendly travel Companion.
             </p>
           </div>
         </div>
@@ -809,7 +809,7 @@ function Sidebar({
           ))}
         </nav>
         <div className="mt-auto rounded-2xl border border-white/15 bg-white/10 p-5 text-white">
-          <p className="text-sm font-bold text-white/70">SchoolRun support</p>
+          <p className="text-sm font-bold text-white/70">Zoomigo support</p>
           <p className="mt-1 text-sm font-extrabold">
             Help is always close by.
           </p>
@@ -832,7 +832,7 @@ function TomorrowCard({
   return (
     <section className="tomorrow-card relative mb-7 overflow-hidden rounded-3xl bg-[#173d25] p-6 text-white shadow-[0_14px_40px_rgba(23,61,37,.18)] sm:p-8">
       <Image
-        src="/schoolrun-hero.png"
+        src="/zoomigo-background.png"
         alt=""
         fill
         sizes="(min-width: 768px) 52vw, 100vw"
@@ -1347,7 +1347,7 @@ function DriverDashboard({
       <Card>
         <CardHeading
           title="Trip requests & upcoming route"
-          subtitle="New requests appear in your SchoolRun inbox."
+          subtitle="New requests appear in your Zoomigo inbox."
           badge={`${active.length} active`}
         />
         <div className="space-y-3">

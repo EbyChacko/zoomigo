@@ -52,7 +52,7 @@ export async function PATCH(request: Request) {
       return Response.json({ error: 'Account not found.' }, { status: 404 });
     await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO notifications (user_id, channel, title, body, status, created_at) VALUES (?, 'in_app', 'Account details updated', 'An administrator updated your SchoolRun account.', 'delivered', ?)",
+        "INSERT INTO notifications (user_id, channel, title, body, status, created_at) VALUES (?, 'in_app', 'Account details updated', 'An administrator updated your Zoomigo account.', 'delivered', ?)",
       ).bind(body.userId, now),
       env.DB.prepare(
         "INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, details_json, created_at) VALUES (?, 'user', ?, 'updated', ?, ?)",

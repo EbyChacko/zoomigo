@@ -44,8 +44,8 @@ export async function PATCH(request: Request) {
         body.userId,
         approved ? 'Account approved' : 'Account not approved',
         approved
-          ? 'You can now use SchoolRun.'
-          : 'Contact SchoolRun support for more information.',
+          ? 'You can now use Zoomigo.'
+          : 'Contact Zoomigo support for more information.',
         now,
       ),
       env.DB.prepare(

@@ -23,8 +23,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-sans: var(--font-schoolrun);
-  --font-heading: var(--font-schoolrun);
+  --font-sans: var(--font-zoomigo-body);
+  --font-heading: var(--font-zoomigo-display);
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
@@ -33,24 +33,24 @@
 }
 
 :root {
-  --background: #f7f5ee;
-  --foreground: #17221a;
+  --background: #fffdf5;
+  --foreground: #202a44;
   --card: #ffffff;
   --card-foreground: #17221a;
   --popover: #ffffff;
   --popover-foreground: #17221a;
-  --primary: #245c35;
+  --primary: #ff6b2c;
   --primary-foreground: #ffffff;
-  --secondary: #e6f0e3;
-  --secondary-foreground: #173d25;
-  --muted: #efeee8;
-  --muted-foreground: #59635c;
-  --accent: #fff0b5;
-  --accent-foreground: #624a00;
-  --destructive: #a73d32;
-  --border: #dedfd7;
-  --input: #cfd3cb;
-  --ring: #245c35;
+  --secondary: #19c3c8;
+  --secondary-foreground: #202a44;
+  --muted: #f3f5f7;
+  --muted-foreground: #526078;
+  --accent: #ffe66d;
+  --accent-foreground: #202a44;
+  --destructive: #ff6b2c;
+  --border: #dfe4eb;
+  --input: #c9d2df;
+  --ring: #6c4bd3;
   --radius: 0.9rem;
 }
 
@@ -89,14 +89,14 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: var(--font-schoolrun), system-ui, sans-serif;
+    font-family: var(--font-zoomigo-body), system-ui, sans-serif;
     min-width: 320px;
     max-width: 100%;
     overflow-x: clip;
     line-height: 1.5;
     background-image:
       linear-gradient(120deg, rgb(255 250 228 / 90%), rgb(248 244 225 / 78%)),
-      url('/schoolrun-hero.png');
+      url('/zoomigo-background.png');
     background-attachment: fixed;
     background-position: center;
     background-size: cover;
@@ -158,7 +158,7 @@
     @apply fixed inset-0 -z-10 bg-cover bg-center;
     background-image:
       linear-gradient(120deg, rgb(255 249 224 / 70%), rgb(255 253 242 / 48%)),
-      url('/schoolrun-hero.png');
+      url('/zoomigo-background.png');
   }
 
   .auth-card {
@@ -255,7 +255,7 @@ table tbody tr:hover {
 
 @media (max-width: 640px) {
   body {
-    background-attachment: scroll;
+    background-attachment: fixed;
   }
 
   .rdp-month_caption {
