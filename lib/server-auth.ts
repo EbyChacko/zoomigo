@@ -2,27 +2,57 @@ import { env } from 'cloudflare:workers';
 import { getChatGPTUser } from '@/app/chatgpt-auth';
 
 export type AppRole = 'admin' | 'driver' | 'parent';
-export type AppUser = { id: number; email: string; fullName: string; role: AppRole };
+export type AppUser = {
+  id: number;
+  email: string;
+  fullName: string;
+  role: AppRole;
+  active: number;
+  approvalStatus: 'pending' | 'approved' | 'rejected';
+};
 
 export async function requireAppUser(allowed?: AppRole[]): Promise<AppUser> {
   const identity = await getChatGPTUser();
   if (!identity) throw new Response('Authentication required', { status: 401 });
 
-  let record = await env.DB.prepare('SELECT id, email, full_name AS fullName, role FROM users WHERE lower(email) = lower(?) AND active = 1')
-    .bind(identity.email).first<AppUser>();
+  let record = await env.DB.prepare(
+    'SELECT id, email, full_name AS fullName, role, active, approval_status AS approvalStatus FROM users WHERE lower(email) = lower(?)',
+  )
+    .bind(identity.email)
+    .first<AppUser>();
 
   if (!record) {
-    const count = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first<{ count: number }>();
+    const count = await env.DB.prepare(
+      'SELECT COUNT(*) AS count FROM users',
+    ).first<{ count: number }>();
     if (Number(count?.count ?? 0) === 0) {
       const now = Date.now();
-      const inserted = await env.DB.prepare("INSERT INTO users (auth_user_id, email, full_name, role, active, created_at) VALUES (?, ?, ?, 'admin', 1, ?) RETURNING id, email, full_name AS fullName, role")
-        .bind(identity.userId, identity.email, identity.fullName ?? identity.email, now).first<AppUser>();
+      const inserted = await env.DB.prepare(
+        "INSERT INTO users (auth_user_id, email, full_name, role, active, approval_status, created_at) VALUES (?, ?, ?, 'admin', 1, 'approved', ?) RETURNING id, email, full_name AS fullName, role, active, approval_status AS approvalStatus",
+      )
+        .bind(
+          identity.userId,
+          identity.email,
+          identity.fullName ?? identity.email,
+          now,
+        )
+        .first<AppUser>();
       record = inserted;
     }
   }
 
-  if (!record) throw new Response('Your SchoolRun account has not been created by an administrator.', { status: 403 });
-  if (allowed && !allowed.includes(record.role)) throw new Response('You do not have permission for this action.', { status: 403 });
+  if (!record)
+    throw new Response('Your SchoolRun account has not been created.', {
+      status: 403,
+    });
+  if (!record.active || record.approvalStatus !== 'approved')
+    throw new Response('Your account is awaiting administrator approval.', {
+      status: 403,
+    });
+  if (allowed && !allowed.includes(record.role))
+    throw new Response('You do not have permission for this action.', {
+      status: 403,
+    });
   return record;
 }
 

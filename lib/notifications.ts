@@ -9,7 +9,9 @@ export interface NotificationMessage {
 
 export interface NotificationAdapter {
   readonly channel: NotificationChannel;
-  send(message: NotificationMessage): Promise<{ status: 'delivered' | 'failed'; providerId?: string }>;
+  send(
+    message: NotificationMessage,
+  ): Promise<{ status: 'delivered' | 'failed'; providerId?: string }>;
 }
 
 export class SimulatedWhatsAppAdapter implements NotificationAdapter {
