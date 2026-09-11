@@ -253,7 +253,7 @@ export default function HomePage() {
     return <ApprovalScreen status={session.status} />;
   const role = session.role ?? 'parent';
   return (
-    <main className="min-h-dvh overflow-x-clip bg-background text-foreground">
+    <main className="app-shell min-h-dvh overflow-x-clip bg-transparent text-foreground">
       <a href="#dashboard-content" className="skip-link">
         Skip to main content
       </a>
@@ -775,7 +775,7 @@ function Sidebar({
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[min(268px,88vw)] flex-col border-r border-white/10 bg-[#173d25] px-4 pb-6 pt-20 text-white transition-transform lg:sticky lg:top-20 lg:z-20 lg:min-h-[calc(100dvh-5rem)] lg:w-auto lg:translate-x-0 lg:pt-7`}
+        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[min(268px,88vw)] flex-col border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-xl transition-transform lg:sticky lg:top-20 lg:z-20 lg:min-h-[calc(100dvh-5rem)] lg:w-auto lg:translate-x-0 lg:pt-7`}
       >
         <button
           onClick={onClose}
@@ -830,7 +830,7 @@ function TomorrowCard({
   trip: Trip;
 }) {
   return (
-    <section className="tomorrow-card relative mb-7 overflow-hidden rounded-3xl bg-[#173d25] p-6 text-white shadow-[0_14px_40px_rgba(23,61,37,.18)] sm:p-8">
+    <section className="tomorrow-card relative mb-7 overflow-hidden rounded-3xl border border-white/25 bg-[#202A44]/85 p-6 text-white shadow-[0_14px_40px_rgba(32,42,68,.22)] backdrop-blur-xl sm:p-8">
       <Image
         src="/zoomigo-background.png"
         alt=""
