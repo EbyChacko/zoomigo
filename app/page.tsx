@@ -266,7 +266,7 @@ export default function HomePage() {
         }}
         onMenu={() => setMobileNav(!mobileNav)}
       />
-      <div className="w-full pt-24 lg:pl-[264px]">
+      <div className="w-full pt-24 lg:pl-[264px] xl:pr-[244px]">
         <Sidebar
           role={role}
           name={session.fullName ?? 'Zoomigo user'}
@@ -275,9 +275,10 @@ export default function HomePage() {
           activeSection={activeSection}
           onNavigate={setActiveSection}
         />
+        <RightUtilityRail />
         <section
           id="dashboard-content"
-          className="content-viewport mx-auto min-w-0 max-w-[1276px] px-4 py-7 sm:px-6 lg:px-10 lg:py-10"
+          className="content-viewport mx-auto min-w-0 max-w-[1050px] px-4 py-7 sm:px-6 lg:px-8 lg:py-10"
         >
           {activeSection === 'account' ? (
             <AccountSettings
@@ -664,6 +665,95 @@ function Header({
   );
 }
 
+function RightUtilityRail() {
+  const [now, setNow] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setNow(new Date());
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const hourAngle = now
+    ? (now.getHours() % 12) * 30 + now.getMinutes() * 0.5
+    : 0;
+  const minuteAngle = now ? now.getMinutes() * 6 + now.getSeconds() * 0.1 : 0;
+  const secondAngle = now ? now.getSeconds() * 6 : 0;
+  const timeLabel = now
+    ? new Intl.DateTimeFormat('en-IE', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }).format(now)
+    : '--:--:--';
+
+  return (
+    <aside
+      aria-label="Date and time"
+      className="fixed bottom-[220px] right-5 top-28 z-20 hidden w-[220px] flex-col gap-4 overflow-y-auto pb-2 xl:flex"
+    >
+      <section className="utility-glass rounded-3xl border border-white/55 p-5 text-center shadow-[0_16px_40px_rgba(32,42,68,.12)]">
+        <div className="mb-3 flex items-center justify-center gap-2 text-sm font-black uppercase tracking-[.12em] text-[#202A44]">
+          <Clock3 aria-hidden="true" className="size-4 text-primary" /> Local time
+        </div>
+        <div
+          className="analog-clock mx-auto"
+          role="img"
+          aria-label={`Current time ${timeLabel}`}
+        >
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((mark) => (
+            <span
+              key={mark}
+              className="clock-mark"
+              style={{ transform: `rotate(${mark * 30}deg)` }}
+            />
+          ))}
+          <span
+            className="clock-hand clock-hand-hour"
+            style={{ transform: `translateX(-50%) rotate(${hourAngle}deg)` }}
+          />
+          <span
+            className="clock-hand clock-hand-minute"
+            style={{ transform: `translateX(-50%) rotate(${minuteAngle}deg)` }}
+          />
+          <span
+            className="clock-hand clock-hand-second"
+            style={{ transform: `translateX(-50%) rotate(${secondAngle}deg)` }}
+          />
+          <span className="clock-centre" />
+        </div>
+        <p className="mt-3 font-heading text-xl font-bold text-[#202A44]">
+          {timeLabel}
+        </p>
+      </section>
+
+      <section className="utility-glass rounded-3xl border border-white/55 p-3 shadow-[0_16px_40px_rgba(32,42,68,.12)]">
+        <div className="mb-1 flex items-center justify-center gap-2 text-sm font-black uppercase tracking-[.12em] text-[#202A44]">
+          <CalendarDays aria-hidden="true" className="size-4 text-primary" />
+          Calendar
+        </div>
+        <Calendar
+          mode="single"
+          selected={now ?? undefined}
+          showOutsideDays={false}
+          disableNavigation
+          disabled={() => true}
+          className="mx-auto bg-transparent p-0 [--cell-size:27px]"
+          classNames={{
+            root: 'w-full',
+            month: 'w-full gap-2',
+            month_grid: 'w-full',
+            weekdays: 'text-[10px]',
+            week: 'mt-1',
+            today: 'rounded-lg bg-primary text-[#202A44] font-black opacity-100',
+            disabled: 'opacity-100',
+          }}
+        />
+      </section>
+    </aside>
+  );
+}
+
 function Sidebar({
   role,
   name,
@@ -1004,7 +1094,7 @@ function ParentDashboard({
       {tomorrowTrip && (
         <TomorrowCard accountRole="parent" trip={tomorrowTrip} />
       )}
-      <div className="grid gap-5 xl:grid-cols-[minmax(360px,1.05fr)_minmax(330px,.95fr)]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(330px,1.05fr)_minmax(300px,.95fr)]">
         <Card>
           <CardHeading
             title="Choose a day"
@@ -1018,7 +1108,7 @@ function ParentDashboard({
               setSelectedDate(date);
               setEditing(false);
             }}
-            className="mx-auto w-full p-0 [--cell-size:clamp(38px,7vw,52px)]"
+            className="mx-auto w-full max-w-[400px] p-0 [--cell-size:44px]"
             classNames={{
               root: 'w-full',
               month: 'w-full',
