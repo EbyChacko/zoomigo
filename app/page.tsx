@@ -186,7 +186,10 @@ export default function HomePage() {
   };
 
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <main className="min-h-dvh bg-background text-foreground">
+      <a href="#dashboard-content" className="skip-link">
+        Skip to main content
+      </a>
       <Header
         role={role}
         setRole={setRole}
@@ -203,7 +206,10 @@ export default function HomePage() {
           open={mobileNav}
           onClose={() => setMobileNav(false)}
         />
-        <section className="min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <section
+          id="dashboard-content"
+          className="min-w-0 px-4 py-7 sm:px-6 lg:px-10 lg:py-10"
+        >
           {role === 'parent' && (
             <ParentDashboard
               trips={trips}
@@ -236,7 +242,8 @@ export default function HomePage() {
       )}
       {toast && (
         <output
-          className="fixed bottom-5 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-[#253f29] px-4 py-3 text-sm font-bold text-white shadow-2xl"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 z-[70] flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-center justify-center gap-2 rounded-xl bg-[#173d25] px-4 py-3 text-center text-base font-bold text-white shadow-2xl"
         >
           <CheckCircle2 className="size-4 text-[#c9e9b6]" />
           {toast}
@@ -260,24 +267,24 @@ function Header({
   onMenu: () => void;
 }) {
   return (
-    <header className="sticky top-0 z-40 border-b border-[#eadfbd] bg-[#fffaf0]/95 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-[1500px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur-xl">
+      <div className="mx-auto flex h-20 max-w-[1500px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             aria-label="Open menu"
             onClick={onMenu}
-            className="grid size-10 place-items-center rounded-xl border border-[#eadfbd] bg-white lg:hidden"
+            className="icon-button lg:hidden"
           >
             <Menu className="size-5" />
           </button>
-          <div className="grid size-10 place-items-center rounded-2xl bg-primary text-[#2e2a20] shadow-[0_5px_0_#d7a500]">
+          <div className="grid size-11 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_4px_0_#c79d16]">
             <CarFront className="size-5" strokeWidth={2.4} />
           </div>
-          <div className="hidden xs:block">
-            <p className="font-heading text-lg font-extrabold leading-none tracking-tight">
+          <div className="hidden sm:block">
+            <p className="font-heading text-xl font-bold leading-none tracking-tight">
               SchoolRun
             </p>
-            <p className="mt-1 hidden text-[9px] font-bold uppercase tracking-[.18em] text-[#67845b] sm:block">
+            <p className="mt-1 hidden text-xs font-bold uppercase tracking-[.12em] text-muted-foreground sm:block">
               Safe rides, happy days
             </p>
           </div>
@@ -290,7 +297,8 @@ function Header({
             <button
               key={item}
               onClick={() => setRole(item)}
-              className={`rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold capitalize transition sm:px-4 ${role === item ? 'bg-[#2f6d3a] text-white shadow-sm' : 'text-[#6e7668] hover:bg-[#f7f1e1]'}`}
+              aria-pressed={role === item}
+              className={`min-h-11 rounded-lg px-2.5 py-2 text-xs font-bold capitalize transition sm:px-5 sm:text-sm ${role === item ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted'}`}
             >
               {item}
             </button>
@@ -300,18 +308,18 @@ function Header({
           <button
             aria-label="Open notifications"
             onClick={onNotifications}
-            className="relative grid size-10 place-items-center rounded-xl border border-[#eadfbd] bg-white text-[#4a573d]"
+            className="icon-button relative"
           >
             <Bell className="size-[18px]" />
             {unread > 0 && (
-              <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-[#e86452] text-[9px] font-black text-white ring-2 ring-[#fffaf0]">
+              <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-destructive text-xs font-bold text-white ring-2 ring-white">
                 {unread}
               </span>
             )}
           </button>
-          <button className="hidden items-center gap-2 rounded-xl border border-[#eadfbd] bg-white py-1.5 pl-1.5 pr-3 text-sm font-bold sm:flex">
+          <button className="hidden min-h-11 items-center gap-2 rounded-xl border border-border bg-white py-1.5 pl-1.5 pr-3 text-sm font-bold transition hover:bg-muted sm:flex">
             <span className="grid size-7 place-items-center rounded-lg bg-[#e4f2cd] text-xs">
-              {role === 'parent' ? 'AM' : role === 'driver' ? 'JO' : 'AD'}
+              {role === 'parent' ? 'AM' : role === 'driver' ? 'JO' : 'AT'}
             </span>
             <span>
               {role === 'parent'
@@ -366,7 +374,7 @@ function Sidebar({
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[245px] flex-col border-r border-[#eadfbd] bg-[#fff9ea] px-4 pb-6 pt-20 transition-transform lg:sticky lg:top-16 lg:z-20 lg:min-h-[calc(100vh-4rem)] lg:w-auto lg:translate-x-0 lg:pt-7`}
+        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-50 flex w-[268px] flex-col border-r border-white/10 bg-[#173d25] px-4 pb-6 pt-20 text-white transition-transform lg:sticky lg:top-20 lg:z-20 lg:min-h-[calc(100dvh-5rem)] lg:w-auto lg:translate-x-0 lg:pt-7`}
       >
         <button
           onClick={onClose}
@@ -380,19 +388,19 @@ function Sidebar({
             <button
               key={label}
               onClick={onClose}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition ${index === 0 ? 'bg-[#2f6d3a] text-white shadow-[0_5px_16px_rgba(47,109,58,.18)]' : 'text-[#66705c] hover:bg-white'}`}
+              className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-bold transition ${index === 0 ? 'bg-white text-[#173d25] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
             >
               <Icon className="size-[18px]" />
               {label}
             </button>
           ))}
         </nav>
-        <div className="mt-auto rounded-2xl bg-[#2f6d3a] p-4 text-white shadow-lg">
-          <p className="text-xs font-bold text-[#cfe6bc]">SchoolRun support</p>
+        <div className="mt-auto rounded-2xl border border-white/15 bg-white/10 p-5 text-white">
+          <p className="text-sm font-bold text-white/70">SchoolRun support</p>
           <p className="mt-1 text-sm font-extrabold">
             Help is always close by.
           </p>
-          <button className="mt-3 rounded-lg bg-primary px-3 py-2 text-xs font-extrabold text-[#2e2a20]">
+          <button className="mt-4 min-h-11 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground">
             Contact support
           </button>
         </div>
@@ -401,9 +409,15 @@ function Sidebar({
   );
 }
 
-function TomorrowCard({ accountRole, trip }: { accountRole: Role; trip: Trip }) {
+function TomorrowCard({
+  accountRole,
+  trip,
+}: {
+  accountRole: Role;
+  trip: Trip;
+}) {
   return (
-    <section className="tomorrow-card relative mb-6 overflow-hidden rounded-[1.6rem] bg-[#2f6d3a] p-5 text-white shadow-[0_14px_40px_rgba(47,109,58,.2)] sm:p-6">
+    <section className="tomorrow-card relative mb-7 overflow-hidden rounded-3xl bg-[#173d25] p-6 text-white shadow-[0_14px_40px_rgba(23,61,37,.18)] sm:p-8">
       <Image
         src="/schoolrun-hero.png"
         alt=""
@@ -413,10 +427,10 @@ function TomorrowCard({ accountRole, trip }: { accountRole: Role; trip: Trip }) 
       />
       <div className="relative z-10 flex flex-col justify-between gap-5 md:flex-row md:items-center">
         <div className="max-w-xl">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/14 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[.12em] text-[#e7f7d8]">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-sm font-bold text-white">
             <CalendarDays className="size-3.5" /> Tomorrow’s school run
           </div>
-          <h2 className="font-heading text-xl font-black sm:text-2xl">
+          <h2 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
             {accountRole === 'driver'
               ? `${trip.children.length} passengers ready for your morning route.`
               : 'Two happy passengers, one easy morning.'}
@@ -437,16 +451,16 @@ function TomorrowCard({ accountRole, trip }: { accountRole: Role; trip: Trip }) 
           </div>
         </div>
         <div className="flex min-w-[240px] items-center gap-3 rounded-2xl bg-white p-3 text-[#25331f] shadow-xl">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#ffe38a] text-xl">
-            🧒🏽
+          <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#ffe38a] text-base font-bold text-[#173d25]">
+            {accountRole === 'driver' ? 'AM' : 'JO'}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#719064]">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#52714f]">
               {accountRole === 'driver'
                 ? 'Family confirmed'
                 : 'Driver confirmed'}
             </p>
-            <p className="truncate text-sm font-black">
+            <p className="truncate text-base font-bold">
               {accountRole === 'driver' ? trip.parent : trip.driver}
             </p>
             <p className="text-xs text-[#6b7465]">
@@ -505,7 +519,7 @@ function ParentDashboard({
     <>
       <PageTitle
         eyebrow="Parent dashboard"
-        title="Good afternoon, Aoife 👋"
+        title="Good afternoon, Aoife"
         subtitle="Plan the school week in a few easy taps."
         side={
           <select
@@ -541,33 +555,32 @@ function ParentDashboard({
                 'rounded-xl bg-primary text-[#2e2a20] shadow-[0_4px_0_#d7a500]',
             }}
           />
-          <div className="mt-4 flex flex-wrap gap-3 border-t border-[#f0e7d0] pt-4 text-[11px] font-bold text-[#67715e]">
+          <div className="mt-5 flex flex-wrap gap-4 border-t border-border pt-4 text-sm font-bold text-muted-foreground">
             <Legend color="#6aad55" label="Confirmed" />
             <Legend color="#f0b927" label="Awaiting driver" />
             <Legend color="#e56853" label="Unavailable" />
           </div>
         </Card>
         <Card>
-          <p className="text-[10px] font-extrabold uppercase tracking-[.14em] text-[#779169]">
+          <p className="text-sm font-bold uppercase tracking-[.12em] text-primary">
             New booking
           </p>
-          <h2 className="mt-1 font-heading text-xl font-black">
+          <h2 className="mt-1 font-heading text-2xl font-bold">
             Friday, 18 September
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Who’s travelling and where are they going?
           </p>
           <fieldset className="mt-5">
-            <legend className="mb-2 text-xs font-extrabold">
-              Trip direction
-            </legend>
+            <legend className="mb-2 text-sm font-bold">Trip direction</legend>
             <div className="grid grid-cols-3 gap-2">
               {(Object.keys(directionStyle) as Direction[]).map((value) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => setDirection(value)}
-                  className={`min-h-14 rounded-xl border px-2 py-2 text-xs font-extrabold transition ${direction === value ? directionStyle[value].className + ' shadow-sm' : 'border-[#ece4d1] bg-[#fffcf5] text-[#7c806f]'}`}
+                  aria-pressed={direction === value}
+                  className={`min-h-16 rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${direction === value ? directionStyle[value].className + ' shadow-sm' : 'border-border bg-white text-muted-foreground hover:bg-muted'}`}
                 >
                   {directionStyle[value].short}
                 </button>
@@ -611,7 +624,7 @@ function ParentDashboard({
           </div>
           <div className="mt-5 flex items-center justify-between rounded-xl bg-[#fff7d8] p-3">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#8a7542]">
+              <p className="text-sm font-bold text-[#6d5815]">
                 Estimated total
               </p>
               <p className="text-xs text-[#7a735f]">
@@ -620,7 +633,9 @@ function ParentDashboard({
                 {direction === 'both' ? 'trips' : 'trip'} × {euro.format(price)}
               </p>
             </div>
-            <strong className="text-xl font-black">{euro.format(total)}</strong>
+            <strong className="text-2xl font-bold tabular-nums">
+              {euro.format(total)}
+            </strong>
           </div>
           <PrimaryButton onClick={book}>
             Request this school run <ChevronRight className="size-4" />
@@ -953,7 +968,7 @@ function AdminDashboard({
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[720px] text-left">
               <thead>
-                <tr className="border-b border-[#eee4cd] text-[10px] uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border text-sm text-muted-foreground">
                   <th className="pb-3 font-extrabold">Trip</th>
                   <th className="pb-3 font-extrabold">Family</th>
                   <th className="pb-3 font-extrabold">Driver</th>
@@ -1001,7 +1016,7 @@ function AdminDashboard({
                             'Trip manually reassigned to Luca Rossi.',
                           )
                         }
-                        className="grid size-8 place-items-center rounded-lg hover:bg-[#f6f0df]"
+                        className="grid size-11 place-items-center rounded-xl transition-colors hover:bg-muted"
                       >
                         <MoreHorizontal className="size-4" />
                       </button>
@@ -1023,7 +1038,8 @@ function AdminDashboard({
                 <button
                   key={type}
                   onClick={() => setAccountType(type)}
-                  className={`rounded-xl border px-3 py-2 text-xs font-extrabold capitalize ${accountType === type ? 'border-[#79a26d] bg-[#e8f4dc] text-[#2f6d3a]' : 'border-[#e8dfca] bg-[#fffcf5]'}`}
+                  aria-pressed={accountType === type}
+                  className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold capitalize transition-colors ${accountType === type ? 'border-[#79a26d] bg-[#e8f4dc] text-[#2f6d3a]' : 'border-border bg-white hover:bg-muted'}`}
                 >
                   {type}
                 </button>
@@ -1163,7 +1179,7 @@ function AdminDashboard({
                   <p className="text-sm font-black">{title}</p>
                   <p className="text-xs text-muted-foreground">{body}</p>
                 </div>
-                <span className="text-[10px] font-bold text-muted-foreground">
+                <span className="text-sm font-bold text-muted-foreground">
                   {time}
                 </span>
               </div>
@@ -1239,13 +1255,13 @@ function NotificationPanel({
         onClick={onClose}
         className="fixed inset-0 z-50 bg-black/20 backdrop-blur-[2px]"
       />
-      <aside className="fixed inset-y-0 right-0 z-[60] w-full max-w-sm overflow-y-auto bg-[#fffaf0] p-5 shadow-2xl">
+      <aside className="fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto bg-background p-6 shadow-2xl sm:p-8">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[10px] font-extrabold uppercase tracking-[.16em] text-[#6a895e]">
+            <p className="text-sm font-bold uppercase tracking-[.12em] text-primary">
               Inbox
             </p>
-            <h2 className="text-xl font-black">Notifications</h2>
+            <h2 className="mt-1 text-2xl font-bold">Notifications</h2>
           </div>
           <button
             onClick={onClose}
@@ -1277,11 +1293,11 @@ function NotificationPanel({
                   )}
                 </span>
                 <div>
-                  <p className="text-sm font-black">{title}</p>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  <p className="text-base font-bold">{title}</p>
+                  <p className="mt-1 text-sm leading-6 text-muted-foreground">
                     {body}
                   </p>
-                  <p className="mt-2 flex items-center gap-1 text-[10px] font-extrabold text-[#78826e]">
+                  <p className="mt-2 flex items-center gap-1 text-sm font-bold text-primary">
                     {time === 'WhatsApp simulated' && (
                       <MessageCircle className="size-3" />
                     )}
@@ -1295,7 +1311,7 @@ function NotificationPanel({
         <div className="mt-6 rounded-2xl bg-[#2f6d3a] p-4 text-white">
           <div className="flex items-center gap-2">
             <MessageCircle className="size-4 text-[#cde7b8]" />
-            <p className="text-sm font-black">WhatsApp-ready</p>
+            <p className="text-base font-bold">WhatsApp-ready</p>
           </div>
           <p className="mt-1 text-xs leading-5 text-[#d9ead0]">
             Alerts are simulated in this release. The notification adapter is
@@ -1321,13 +1337,13 @@ function PageTitle({
   return (
     <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
       <div>
-        <p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#6b8c5e]">
+        <p className="text-sm font-bold uppercase tracking-[.12em] text-primary">
           {eyebrow}
         </p>
-        <h1 className="mt-1 font-heading text-2xl font-black tracking-tight sm:text-3xl">
+        <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight sm:text-4xl">
           {title}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+        <p className="mt-2 text-base text-muted-foreground">{subtitle}</p>
       </div>
       {side}
     </div>
@@ -1342,7 +1358,7 @@ function Card({
 }) {
   return (
     <section
-      className={`rounded-[1.6rem] border border-[#eadfbd] bg-white p-4 shadow-[0_12px_35px_rgba(82,64,16,.07)] sm:p-5 ${className}`}
+      className={`rounded-2xl border border-border bg-white p-5 shadow-[0_10px_30px_rgba(35,51,38,.07)] sm:p-6 ${className}`}
     >
       {children}
     </section>
@@ -1360,11 +1376,11 @@ function CardHeading({
   return (
     <div className="flex items-start justify-between gap-3">
       <div>
-        <h2 className="font-heading text-lg font-black">{title}</h2>
-        <p className="text-xs text-muted-foreground">{subtitle}</p>
+        <h2 className="font-heading text-xl font-bold">{title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
       </div>
       {badge && (
-        <span className="whitespace-nowrap rounded-lg bg-[#fff3c2] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#8a6d08]">
+        <span className="whitespace-nowrap rounded-full bg-[#fff3c2] px-3 py-1 text-xs font-bold text-[#765700]">
           {badge}
         </span>
       )}
@@ -1379,7 +1395,7 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="block flex-1 text-xs font-extrabold text-[#4d5945]">
+    <label className="block flex-1 text-sm font-bold text-foreground">
       {label}
       <div className="mt-2">{children}</div>
     </label>
@@ -1403,7 +1419,7 @@ function PrimaryButton({
   return (
     <button
       onClick={onClick}
-      className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-black text-[#302b20] shadow-[0_5px_0_#d7a500] transition hover:-translate-y-0.5 active:translate-y-1 active:shadow-none"
+      className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-bold text-primary-foreground shadow-sm transition-colors hover:bg-[#1b4929] active:bg-[#143b21]"
     >
       {children}
     </button>
@@ -1412,7 +1428,7 @@ function PrimaryButton({
 function DirectionBadge({ direction }: { direction: Direction }) {
   return (
     <span
-      className={`rounded-md border px-2 py-1 text-[10px] font-extrabold ${directionStyle[direction].className}`}
+      className={`inline-flex min-h-7 items-center rounded-full border px-2.5 text-xs font-bold ${directionStyle[direction].className}`}
     >
       {directionStyle[direction].label}
     </span>
@@ -1421,7 +1437,7 @@ function DirectionBadge({ direction }: { direction: Direction }) {
 function Status({ status }: { status: TripStatus }) {
   return (
     <span
-      className={`rounded-md px-2 py-1 text-[10px] font-extrabold ${statusStyle[status].className}`}
+      className={`inline-flex min-h-7 items-center rounded-full px-2.5 text-xs font-bold ${statusStyle[status].className}`}
     >
       {statusStyle[status].label}
     </span>
@@ -1441,22 +1457,18 @@ function TripMini({ trip }: { trip: Trip }) {
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <DirectionBadge direction={trip.direction} />
-        <span className="rounded-md bg-[#f0ece1] px-2 py-1 text-[10px] font-bold">
+        <span className="inline-flex min-h-7 items-center rounded-full bg-muted px-2.5 text-xs font-bold">
           {trip.children.join(' & ')}
         </span>
       </div>
       <div className="mt-3 flex items-center justify-between border-t border-[#eee6d4] pt-3">
         <div>
-          <p className="text-[10px] font-bold uppercase text-muted-foreground">
-            Driver
-          </p>
-          <p className="text-xs font-black">{trip.driver}</p>
+          <p className="text-sm text-muted-foreground">Driver</p>
+          <p className="mt-1 text-sm font-bold">{trip.driver}</p>
         </div>
         <div className="text-right">
-          <p className="text-[10px] font-bold uppercase text-muted-foreground">
-            Balance
-          </p>
-          <p className="text-xs font-black">
+          <p className="text-sm text-muted-foreground">Balance</p>
+          <p className="mt-1 text-sm font-bold tabular-nums">
             {euro.format(trip.total - trip.paid)}
           </p>
         </div>
@@ -1489,8 +1501,8 @@ function Stat({
       >
         <Icon className="size-4" />
       </div>
-      <p className="text-xl font-black sm:text-2xl">{value}</p>
-      <p className="text-[11px] font-bold text-muted-foreground">{label}</p>
+      <p className="text-xl font-bold tabular-nums sm:text-2xl">{value}</p>
+      <p className="text-sm text-muted-foreground">{label}</p>
     </article>
   );
 }

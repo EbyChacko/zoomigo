@@ -25,82 +25,125 @@
   --color-ring: var(--ring);
   --font-sans: var(--font-schoolrun);
   --font-heading: var(--font-schoolrun);
-  --radius-sm: calc(var(--radius) * .65);
-  --radius-md: calc(var(--radius) * .82);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.35);
-  --radius-2xl: calc(var(--radius) * 1.75);
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
 }
 
 :root {
-  --background: #fff9ea;
-  --foreground: #2f3529;
-  --card: #fff;
-  --card-foreground: #2f3529;
-  --popover: #fff;
-  --popover-foreground: #2f3529;
-  --primary: #ffc928;
-  --primary-foreground: #302b20;
-  --secondary: #e6f4cf;
-  --secondary-foreground: #2f6d3a;
-  --muted: #f5eedc;
-  --muted-foreground: #72796b;
-  --accent: #e6f4cf;
-  --accent-foreground: #2f6d3a;
-  --destructive: #d95745;
-  --border: #eadfbd;
-  --input: #e1d4ae;
-  --ring: #d8ac13;
-  --radius: .9rem;
+  --background: #f7f5ee;
+  --foreground: #17221a;
+  --card: #ffffff;
+  --card-foreground: #17221a;
+  --popover: #ffffff;
+  --popover-foreground: #17221a;
+  --primary: #245c35;
+  --primary-foreground: #ffffff;
+  --secondary: #e6f0e3;
+  --secondary-foreground: #173d25;
+  --muted: #efeee8;
+  --muted-foreground: #59635c;
+  --accent: #fff0b5;
+  --accent-foreground: #624a00;
+  --destructive: #a73d32;
+  --border: #dedfd7;
+  --input: #cfd3cb;
+  --ring: #245c35;
+  --radius: 0.9rem;
 }
 
 .dark {
-  --background: #172319;
-  --foreground: #f8f4e6;
-  --card: #203123;
-  --card-foreground: #f8f4e6;
-  --popover: #203123;
-  --popover-foreground: #f8f4e6;
-  --primary: #ffc928;
-  --primary-foreground: #302b20;
-  --secondary: #365a38;
-  --secondary-foreground: #eff8e5;
-  --muted: #293b2b;
-  --muted-foreground: #bdc8b7;
-  --accent: #365a38;
-  --accent-foreground: #eff8e5;
-  --destructive: #ef7968;
-  --border: #3d513f;
-  --input: #465b48;
-  --ring: #ffc928;
+  --background: #111a13;
+  --foreground: #f4f6f1;
+  --card: #19241c;
+  --card-foreground: #f4f6f1;
+  --popover: #19241c;
+  --popover-foreground: #f4f6f1;
+  --primary: #f5c52e;
+  --primary-foreground: #17221a;
+  --secondary: #29422f;
+  --secondary-foreground: #f4f6f1;
+  --muted: #243027;
+  --muted-foreground: #c6cec5;
+  --accent: #5a4b18;
+  --accent-foreground: #fff3c4;
+  --destructive: #ef7d70;
+  --border: #3a483d;
+  --input: #526056;
+  --ring: #f5c52e;
 }
 
 @layer base {
-  * { @apply border-border outline-ring/50; }
-  html { @apply font-sans; }
-  body { @apply bg-background text-foreground; }
-  button { cursor: pointer; }
+  * {
+    @apply border-border outline-ring/60;
+  }
+
+  html {
+    @apply font-sans;
+    font-size: 16px;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-schoolrun), system-ui, sans-serif;
+    min-width: 320px;
+    line-height: 1.5;
+    background-image:
+      radial-gradient(circle at 4% 8%, rgb(250 199 47 / 18%), transparent 18rem),
+      radial-gradient(circle at 96% 94%, rgb(64 119 72 / 12%), transparent 24rem);
+  }
+
+  button,
+  select {
+    cursor: pointer;
+  }
+
+  button,
+  input,
+  select {
+    font: inherit;
+  }
+
+  button,
+  input,
+  select {
+    touch-action: manipulation;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  a:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
 }
 
 @layer components {
+  .skip-link {
+    @apply fixed left-4 top-3 z-[100] -translate-y-20 rounded-lg bg-foreground px-4 py-3 font-bold text-white transition-transform focus:translate-y-0;
+  }
+
   .form-control {
-    @apply h-11 w-full rounded-xl border border-[#e6dcc3] bg-[#fffcf5] px-3 text-sm font-bold outline-none transition focus:border-[#82a66e] focus:ring-2 focus:ring-[#bcd7aa]/40;
+    @apply h-12 w-full rounded-xl border border-input bg-white px-3 text-base font-normal text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10;
   }
 
   .action-btn {
-    @apply inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-extrabold transition hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-bold transition-[background-color,color,box-shadow] hover:shadow-sm active:shadow-none;
   }
-}
 
-body {
-  background-image: radial-gradient(circle at 8% 12%, rgba(255,201,40,.16) 0 110px, transparent 111px), radial-gradient(circle at 92% 88%, rgba(112,165,82,.14) 0 160px, transparent 161px);
+  .icon-button {
+    @apply grid size-11 place-items-center rounded-xl border border-border bg-white transition-colors hover:bg-muted;
+  }
 }
 
 .tomorrow-card::after {
   content: '';
   position: absolute;
-  inset: 0 0 0 55%;
-  background: radial-gradient(circle at 80% 15%, rgba(255,255,255,.16) 0 5px, transparent 6px), radial-gradient(circle at 50% 85%, rgba(255,201,40,.8) 0 8px, transparent 9px), repeating-radial-gradient(ellipse at 100% 110%, transparent 0 28px, rgba(255,255,255,.08) 30px 32px);
+  inset: 0;
+  background: linear-gradient(90deg, rgb(23 61 37 / 100%) 0%, rgb(23 61 37 / 90%) 54%, rgb(23 61 37 / 35%) 100%);
   pointer-events: none;
 }
 
@@ -110,9 +153,46 @@ body {
   left: 15px;
   top: 30px;
   height: 38px;
-  border-left: 2px dashed #d9cfae;
+  border-left: 2px dashed #cfd3cb;
 }
 
-@media (max-width: 420px) {
-  .rdp-month_caption { padding-inline: 34px !important; }
+/* The original playful palette remains, while readable type and stable surfaces
+   now carry the visual hierarchy across all account views. */
+.rounded-2xl.border.bg-white,
+article.rounded-2xl.border {
+  box-shadow: 0 8px 28px rgb(32 51 36 / 6%);
+}
+
+table th,
+table td {
+  line-height: 1.45;
+}
+
+table tbody tr {
+  transition: background-color 180ms ease;
+}
+
+table tbody tr:hover {
+  background: #f7f8f4;
+}
+
+@media (max-width: 640px) {
+  .rdp-month_caption {
+    padding-inline: 34px !important;
+  }
+
+  table {
+    font-size: 0.9375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
