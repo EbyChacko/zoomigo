@@ -9,6 +9,10 @@ export type AppUser = {
   role: AppRole;
   active: number;
   approvalStatus: 'pending' | 'approved' | 'rejected';
+  phone?: string | null;
+  address?: string | null;
+  eircode?: string | null;
+  emailVerifiedAt?: number | null;
 };
 
 export async function requireAppUser(allowed?: AppRole[]): Promise<AppUser> {
@@ -16,7 +20,7 @@ export async function requireAppUser(allowed?: AppRole[]): Promise<AppUser> {
   if (!identity) throw new Response('Authentication required', { status: 401 });
 
   let record = await env.DB.prepare(
-    'SELECT id, email, full_name AS fullName, role, active, approval_status AS approvalStatus FROM users WHERE lower(email) = lower(?)',
+    'SELECT id, email, full_name AS fullName, role, phone, address, eircode, active, approval_status AS approvalStatus, email_verified_at AS emailVerifiedAt FROM users WHERE lower(email) = lower(?)',
   )
     .bind(identity.email)
     .first<AppUser>();

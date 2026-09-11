@@ -77,7 +77,7 @@ export async function PATCH(
         await env.DB.batch(
           ids.map((id) =>
             env.DB.prepare(
-              "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'whatsapp_simulated','Updated trip needs approval','A parent changed this booking. Please review it again.','delivered',?)",
+              "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Updated trip needs approval','A parent changed this booking. Please review it again.','delivered',?)",
             ).bind(id, tripId, now),
           ),
         );
@@ -128,7 +128,7 @@ export async function PATCH(
         .bind(target, now, tripId, legDirection)
         .run();
       await env.DB.prepare(
-        "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'whatsapp_simulated','Transferred trip needs approval','A trip was transferred to you. Please review and accept if available.','delivered',?)",
+              "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Transferred trip needs approval','A trip was transferred to you. Please review and accept if available.','delivered',?)",
       )
         .bind(target, tripId, now)
         .run();

@@ -17,7 +17,7 @@ export async function GET() {
       return Response.json({ ...admin, status: 'approved' });
     }
     const user = await env.DB.prepare(
-      'SELECT id, email, full_name AS fullName, role, active, approval_status AS approvalStatus FROM users WHERE lower(email) = lower(?)',
+      'SELECT id, email, full_name AS fullName, role, phone, address, eircode, active, approval_status AS approvalStatus, email_verified_at AS emailVerifiedAt FROM users WHERE lower(email) = lower(?)',
     )
       .bind(identity.email)
       .first<Record<string, unknown>>();
@@ -30,6 +30,38 @@ export async function GET() {
     if (user.role === 'admin' && user.active)
       await ensureDemoData(Number(user.id));
     return Response.json({ ...user, status: user.approvalStatus });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const user = await requireAppUser();
+    const body = (await request.json()) as {
+      fullName?: string;
+      phone?: string;
+      address?: string;
+      eircode?: string;
+    };
+    const fullName = body.fullName?.trim();
+    if (!fullName)
+      return Response.json(
+        { error: 'Your name is required.' },
+        { status: 400 },
+      );
+    await env.DB.prepare(
+      'UPDATE users SET full_name = ?, phone = ?, address = ?, eircode = ? WHERE id = ?',
+    )
+      .bind(
+        fullName,
+        body.phone?.trim() || null,
+        body.address?.trim() || null,
+        body.eircode?.trim().toUpperCase() || null,
+        user.id,
+      )
+      .run();
+    return Response.json({ ok: true });
   } catch (error) {
     return jsonError(error);
   }

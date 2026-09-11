@@ -17,7 +17,6 @@ import {
   Home,
   MapPin,
   Menu,
-  MessageCircle,
   MoreHorizontal,
   Plus,
   Route,
@@ -52,6 +51,10 @@ type Session = {
   email?: string;
   fullName?: string;
   role?: Role;
+  phone?: string | null;
+  address?: string | null;
+  eircode?: string | null;
+  emailVerifiedAt?: number | null;
 };
 type Catalog = {
   schools: { id: number; name: string }[];
@@ -86,7 +89,6 @@ type Trip = {
   schoolDriver?: string;
   homeDriver?: string;
 };
-type Workspace = 'admin' | 'driver' | 'parent';
 
 const directionStyle = {
   school: {
@@ -138,7 +140,7 @@ export default function HomePage() {
   const [unread, setUnread] = useState(3);
   const [mobileNav, setMobileNav] = useState(false);
   const [toast, setToast] = useState('');
-  const [workspace, setWorkspace] = useState<Workspace>('parent');
+  const [activeSection, setActiveSection] = useState('dashboard');
 
   const loadApp = async () => {
     const profile = await fetch('/api/profile');
@@ -158,13 +160,6 @@ export default function HomePage() {
   useEffect(() => {
     void loadApp();
   }, []);
-
-  useEffect(() => {
-    if (session.status !== 'approved') return;
-    if (session.role === 'admin') setWorkspace('admin');
-    else if (session.role === 'driver') setWorkspace('driver');
-    else setWorkspace('parent');
-  }, [session.status, session.role]);
 
   const notify = (message: string) => {
     setToast(message);
@@ -257,14 +252,6 @@ export default function HomePage() {
   if (session.status === 'pending' || session.status === 'rejected')
     return <ApprovalScreen status={session.status} />;
   const role = session.role ?? 'parent';
-  const views: Workspace[] =
-    role === 'admin'
-      ? ['admin', 'driver', 'parent']
-      : role === 'driver'
-        ? ['driver', 'parent']
-        : ['parent'];
-  const activeWorkspace = views.includes(workspace) ? workspace : views[0];
-
   return (
     <main className="min-h-dvh overflow-x-clip bg-background text-foreground">
       <a href="#dashboard-content" className="skip-link">
@@ -285,18 +272,20 @@ export default function HomePage() {
           role={role}
           open={mobileNav}
           onClose={() => setMobileNav(false)}
+          activeSection={activeSection}
+          onNavigate={setActiveSection}
         />
         <section
           id="dashboard-content"
           className="min-w-0 px-4 py-7 sm:px-6 lg:px-10 lg:py-10"
         >
-          <WorkspaceTabs
-            role={role}
-            views={views}
-            value={activeWorkspace}
-            onChange={setWorkspace}
-          />
-          {activeWorkspace === 'parent' && (
+          {activeSection === 'account' ? (
+            <AccountSettings
+              session={session}
+              onSaved={loadApp}
+              notify={notify}
+            />
+          ) : role === 'parent' || activeSection === 'parent-booking' ? (
             <ParentDashboard
               trips={trips}
               price={price}
@@ -304,22 +293,20 @@ export default function HomePage() {
               catalog={catalog}
               onBook={saveBooking}
             />
-          )}
-          {activeWorkspace === 'driver' && (
+          ) : role === 'driver' || activeSection === 'driver-trips' ? (
             <DriverDashboard
               trips={trips}
               driverName={session.fullName ?? 'driver'}
               updateTrip={updateTrip}
             />
-          )}
-          {activeWorkspace === 'admin' && (
+          ) : (
             <AdminDashboard
               trips={trips}
               price={price}
               setPrice={setPrice}
               updateTrip={updateTrip}
               notify={notify}
-              onOpenParent={() => setWorkspace('parent')}
+              onOpenParent={() => setActiveSection('parent-booking')}
             />
           )}
         </section>
@@ -372,12 +359,12 @@ function AuthScreen() {
             target="_top"
             className="auth-secondary"
           >
-            <UserRoundPlus className="size-5" /> Create an account
+            <UserRoundPlus className="size-5" /> Sign up with verified email
           </a>
         </div>
         <p className="mt-5 text-sm text-muted-foreground">
-          New parents and drivers choose their role after secure sign-in. An
-          administrator must approve access.
+          Secure sign-in verifies the email account you use. New drivers and
+          parents then wait for administrator approval.
         </p>
       </section>
     </main>
@@ -423,7 +410,9 @@ function SignupScreen({
         <p className="eyebrow">Create your SchoolRun account</p>
         <h1 className="mt-2 text-3xl font-bold">How will you use SchoolRun?</h1>
         <p className="mt-2 text-muted-foreground">
-          Your administrator will review the request before access begins.
+          Signed in as{' '}
+          <span className="font-bold text-foreground">{session.email}</span>.
+          This verified email will be used for your SchoolRun account.
         </p>
         <fieldset className="mt-6">
           <legend className="field-label">Account type</legend>
@@ -499,7 +488,7 @@ function SignupScreen({
           onClick={submit}
           className="auth-primary mt-6 w-full"
         >
-          {saving ? 'Sending request…' : 'Submit for admin approval'}{' '}
+          {saving ? 'Creating account…' : 'Create account for approval'}{' '}
           <ChevronRight className="size-5" />
         </button>
       </section>
@@ -549,6 +538,90 @@ function LoadingScreen() {
         <p className="mt-4 font-bold">Loading your SchoolRun account…</p>
       </section>
     </main>
+  );
+}
+
+function AccountSettings({
+  session,
+  onSaved,
+  notify,
+}: {
+  session: Session;
+  onSaved: () => Promise<void>;
+  notify: (message: string) => void;
+}) {
+  const [fullName, setFullName] = useState(session.fullName ?? '');
+  const [phone, setPhone] = useState(session.phone ?? '');
+  const [address, setAddress] = useState(session.address ?? '');
+  const [eircode, setEircode] = useState(session.eircode ?? '');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    const response = await fetch('/api/profile', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fullName, phone, address, eircode }),
+    });
+    setSaving(false);
+    if (!response.ok)
+      return notify(
+        ((await response.json()) as { error?: string }).error ??
+          'Could not update your account.',
+      );
+    await onSaved();
+    notify('Your account details were updated.');
+  };
+  return (
+    <>
+      <PageTitle
+        eyebrow="Personal account"
+        title="Keep your details up to date."
+        subtitle="Your approved email is protected. Update the contact details used for school trips and collections."
+      />
+      <Card className="max-w-3xl">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#f2f8e9] p-4 text-[#2f6d3a]">
+          <ShieldCheck className="size-5" />
+          <div>
+            <p className="font-black">Verified email</p>
+            <p className="text-sm">{session.email}</p>
+          </div>
+        </div>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <Field label="Full name">
+            <input
+              className="form-control"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+            />
+          </Field>
+          <Field label="Mobile number">
+            <input
+              className="form-control"
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </Field>
+          <Field label="Address">
+            <input
+              className="form-control"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </Field>
+          <Field label="Eircode">
+            <input
+              className="form-control uppercase"
+              value={eircode}
+              onChange={(e) => setEircode(e.target.value.toUpperCase())}
+            />
+          </Field>
+        </div>
+        <PrimaryButton onClick={save}>
+          {saving ? 'Saving…' : 'Save account details'}
+        </PrimaryButton>
+      </Card>
+    </>
   );
 }
 
@@ -629,31 +702,37 @@ function Sidebar({
   role,
   open,
   onClose,
+  activeSection,
+  onNavigate,
 }: {
   role: Role;
   open: boolean;
   onClose: () => void;
+  activeSection: string;
+  onNavigate: (section: string) => void;
 }) {
   const menus = {
     parent: [
-      ['Overview', Home],
-      ['My trips', CarFront],
-      ['Children', Users],
-      ['Payments', CreditCard],
+      ['Booking', 'parent-booking', Home],
+      ['Fees & payments', 'parent-payments', CreditCard],
+      ['Personal account', 'account', Settings],
     ],
     driver: [
-      ['Today’s route', Route],
-      ['Trip requests', Bell],
-      ['My trips', CarFront],
-      ['Collections', WalletCards],
+      ['Trip details', 'driver-trips', Route],
+      ['Fees & payments', 'driver-payments', WalletCards],
+      ['Parent booking', 'parent-booking', Home],
+      ['Personal account', 'account', Settings],
     ],
     admin: [
-      ['Dashboard', Home],
-      ['Trips', CalendarDays],
-      ['Accounts', Users],
-      ['Schools', School],
-      ['Pricing', CircleEuro],
-      ['Audit log', ShieldCheck],
+      ['Dashboard', 'admin-dashboard', Home],
+      ['Parent · booking', 'parent-booking', Home],
+      ['Driver · trip details', 'driver-trips', Route],
+      ['Fees & payments', 'admin-payments', WalletCards],
+      ['School details', 'admin-schools', School],
+      ['Trip fees', 'admin-pricing', CircleEuro],
+      ['Accounts', 'admin-accounts', Users],
+      ['Personal account', 'account', Settings],
+      ['Audit log', 'admin-audit', ShieldCheck],
     ],
   } as const;
   return (
@@ -674,11 +753,14 @@ function Sidebar({
           <X className="size-4" />
         </button>
         <nav className="space-y-1.5" aria-label={`${role} navigation`}>
-          {menus[role].map(([label, Icon], index) => (
+          {menus[role].map(([label, section, Icon], index) => (
             <button
-              key={label}
-              onClick={onClose}
-              className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-bold transition ${index === 0 ? 'bg-white text-[#173d25] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
+              key={section}
+              onClick={() => {
+                onNavigate(section);
+                onClose();
+              }}
+              className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-bold transition ${activeSection === section || (index === 0 && activeSection === 'dashboard') ? 'bg-white text-[#173d25] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
             >
               <Icon className="size-[18px]" />
               {label}
@@ -696,45 +778,6 @@ function Sidebar({
         </div>
       </aside>
     </>
-  );
-}
-
-function WorkspaceTabs({
-  role,
-  views,
-  value,
-  onChange,
-}: {
-  role: Role;
-  views: Workspace[];
-  value: Workspace;
-  onChange: (view: Workspace) => void;
-}) {
-  if (views.length === 1) return null;
-  const labels: Record<Workspace, string> = {
-    admin: 'Admin',
-    driver: 'Driver',
-    parent: 'Parent',
-  };
-  return (
-    <div className="mb-5 flex flex-wrap gap-2 rounded-2xl border border-white/55 bg-white/45 p-2 shadow-sm backdrop-blur-xl">
-      {views.map((view) => (
-        <button
-          type="button"
-          key={view}
-          aria-pressed={value === view}
-          onClick={() => onChange(view)}
-          className={`min-h-11 flex-1 rounded-xl px-4 text-sm font-black transition sm:flex-none ${value === view ? 'bg-[#173d25] text-white shadow-md' : 'bg-white/70 text-[#31513c] hover:bg-white'}`}
-        >
-          {labels[view]} workspace
-        </button>
-      ))}
-      <span className="ml-auto hidden items-center px-3 text-xs font-bold text-[#5a6a54] lg:flex">
-        {role === 'admin'
-          ? 'Admin can review every backend record'
-          : 'Driver opens here first'}
-      </span>
-    </div>
   );
 }
 
@@ -1263,7 +1306,7 @@ function DriverDashboard({
       <Card>
         <CardHeading
           title="Trip requests & upcoming route"
-          subtitle="New requests also appear as simulated WhatsApp alerts."
+          subtitle="New requests appear in your SchoolRun inbox."
           badge={`${active.length} active`}
         />
         <div className="space-y-3">
@@ -1439,6 +1482,18 @@ function AdminDashboard({
   const [signups, setSignups] = useState<
     { id: number; fullName: string; email: string; role: Role; phone: string }[]
   >([]);
+  const [accounts, setAccounts] = useState<
+    {
+      id: number;
+      fullName: string;
+      email: string;
+      role: Role;
+      phone?: string | null;
+      address?: string | null;
+      eircode?: string | null;
+      active: number;
+    }[]
+  >([]);
   const [accountType, setAccountType] = useState<'parent' | 'driver'>('parent');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -1458,8 +1513,13 @@ function AdminDashboard({
     const response = await fetch('/api/admin/signups');
     if (response.ok) setSignups(await response.json());
   };
+  const loadAccounts = async () => {
+    const response = await fetch('/api/admin/users');
+    if (response.ok) setAccounts(await response.json());
+  };
   useEffect(() => {
     void loadSignups();
+    void loadAccounts();
   }, []);
   const reviewSignup = async (
     userId: number,
@@ -1472,6 +1532,7 @@ function AdminDashboard({
     });
     if (response.ok) {
       await loadSignups();
+      await loadAccounts();
       notify(`Signup ${decision === 'approve' ? 'approved' : 'rejected'}.`);
     } else notify('This signup could not be updated.');
   };
@@ -1496,6 +1557,7 @@ function AdminDashboard({
     setAccountCount((n) => n + 1);
     setName('');
     setEmail('');
+    await loadAccounts();
     notify(
       `${accountType === 'driver' ? 'Driver' : 'Parent'} account created and invitation sent.`,
     );
@@ -1615,6 +1677,102 @@ function AdminDashboard({
           tone="red"
         />
       </div>
+      <Card className="mb-5">
+        <CardHeading
+          title="Driver and parent accounts"
+          subtitle="View contact details, change account type, or deactivate access."
+          badge={`${accounts.length} accounts`}
+        />
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          {accounts
+            .filter((account) => account.role !== 'admin')
+            .map((account) => (
+              <article
+                key={account.id}
+                className="rounded-2xl border border-[#eadfbd] bg-[#fffcf5] p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-wrap-safe font-black">
+                      {account.fullName}
+                    </p>
+                    <p className="text-wrap-safe text-sm text-muted-foreground">
+                      {account.email}
+                    </p>
+                    <p className="text-wrap-safe mt-1 text-xs text-muted-foreground">
+                      {account.phone || 'No phone'} ·{' '}
+                      {account.address || 'No address'} {account.eircode || ''}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[#e4f2cd] px-2.5 py-1 text-xs font-black capitalize text-[#2f6d3a]">
+                    {account.role}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <select
+                    aria-label={`Change role for ${account.fullName}`}
+                    defaultValue={account.role}
+                    onChange={async (event) => {
+                      const response = await fetch('/api/admin/users', {
+                        method: 'PATCH',
+                        headers: { 'content-type': 'application/json' },
+                        body: JSON.stringify({
+                          userId: account.id,
+                          role: event.target.value,
+                          fullName: account.fullName,
+                          phone: account.phone,
+                          address: account.address,
+                          eircode: account.eircode,
+                          active: Boolean(account.active),
+                        }),
+                      });
+                      if (response.ok) {
+                        await loadAccounts();
+                        notify(
+                          `${account.fullName}'s account type was updated.`,
+                        );
+                      }
+                    }}
+                    className="form-control min-h-11 w-auto flex-1"
+                  >
+                    <option value="parent">Parent</option>
+                    <option value="driver">Driver</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="action-btn border border-[#e7c4bb] bg-white text-[#a43f30]"
+                    onClick={async () => {
+                      const response = await fetch('/api/admin/users', {
+                        method: 'PATCH',
+                        headers: { 'content-type': 'application/json' },
+                        body: JSON.stringify({
+                          userId: account.id,
+                          role: account.role,
+                          fullName: account.fullName,
+                          phone: account.phone,
+                          address: account.address,
+                          eircode: account.eircode,
+                          active: !Boolean(account.active),
+                        }),
+                      });
+                      if (response.ok) {
+                        await loadAccounts();
+                        notify(
+                          account.active
+                            ? 'Account deactivated.'
+                            : 'Account activated.',
+                        );
+                      }
+                    }}
+                  >
+                    {account.active ? 'Deactivate' : 'Activate'}
+                  </button>
+                </div>
+              </article>
+            ))}
+        </div>
+      </Card>
       {trips.some((t) => t.status === 'declined') && (
         <div className="mb-5 flex flex-col justify-between gap-3 rounded-2xl border border-[#f0b2a9] bg-[#fff1ed] p-4 sm:flex-row sm:items-center">
           <div className="flex gap-3">
@@ -1982,7 +2140,7 @@ function NotificationPanel({
           [
             'New trip request',
             'Rían Kelly · Mon 14 Sep at 08:10',
-            'WhatsApp simulated',
+            'In-app alert',
           ],
           [
             'Payment reminder',
@@ -2076,25 +2234,12 @@ function NotificationPanel({
                     {body}
                   </p>
                   <p className="mt-2 flex items-center gap-1 text-sm font-bold text-primary">
-                    {time === 'WhatsApp simulated' && (
-                      <MessageCircle className="size-3" />
-                    )}
                     {time}
                   </p>
                 </div>
               </div>
             </article>
           ))}
-        </div>
-        <div className="mt-6 rounded-2xl bg-[#2f6d3a] p-4 text-white">
-          <div className="flex items-center gap-2">
-            <MessageCircle className="size-4 text-[#cde7b8]" />
-            <p className="text-base font-bold">WhatsApp-ready</p>
-          </div>
-          <p className="mt-1 text-xs leading-5 text-[#d9ead0]">
-            Alerts are simulated in this release. The notification adapter is
-            ready to connect to WhatsApp Business later.
-          </p>
         </div>
       </aside>
     </>

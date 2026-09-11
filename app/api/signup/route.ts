@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       );
     const now = Date.now();
     const created = await env.DB.prepare(
-      "INSERT INTO users (auth_user_id, email, full_name, role, phone, address, eircode, active, approval_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'pending', ?) RETURNING id",
+      "INSERT INTO users (auth_user_id, email, full_name, role, phone, address, eircode, active, approval_status, email_verified_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'pending', ?, ?) RETURNING id",
     )
       .bind(
         identity.userId,
@@ -50,6 +50,7 @@ export async function POST(request: Request) {
         phone,
         body.address?.trim() || null,
         body.eircode?.trim().toUpperCase() || null,
+        now,
         now,
       )
       .first<{ id: number }>();

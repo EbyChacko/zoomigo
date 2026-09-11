@@ -40,6 +40,7 @@ export const users = sqliteTable(
     })
       .notNull()
       .default('approved'),
+    emailVerifiedAt: integer('email_verified_at', { mode: 'timestamp_ms' }),
     createdBy: integer('created_by'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
@@ -289,7 +290,7 @@ export const notifications = sqliteTable(
       .references(() => users.id),
     tripId: integer('trip_id').references(() => trips.id),
     channel: text('channel', {
-      enum: ['in_app', 'whatsapp_simulated'],
+      enum: ['in_app'],
     }).notNull(),
     title: text('title').notNull(),
     body: text('body').notNull(),

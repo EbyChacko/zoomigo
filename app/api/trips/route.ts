@@ -199,7 +199,7 @@ async function notifyAssignedDrivers(
     await env.DB.batch(
       unique.map((id) =>
         env.DB.prepare(
-          "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'whatsapp_simulated','Trip approval needed','A new or updated school trip is waiting for your approval.','delivered',?)",
+          "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Trip approval needed','A new or updated school trip is waiting for your approval.','delivered',?)",
         ).bind(id, tripId, now),
       ),
     );
