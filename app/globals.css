@@ -241,7 +241,7 @@ article.rounded-2xl.border {
 
 .floating-navbar {
   background: rgb(255 255 255 / 64%) !important;
-  backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px) saturate(140%);
 }
 section.rounded-2xl.border,
 article.rounded-2xl.border {
@@ -261,8 +261,7 @@ article.rounded-2xl.border {
 }
 
 .content-viewport {
-  height: calc(100dvh - 246px);
-  min-height: 320px;
+  height: calc(100dvh - 296px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -282,7 +281,7 @@ article.rounded-2xl.border {
 }
 
 .glass-sidebar {
-  background: rgb(255 255 255 / 60%) !important;
+  background: rgb(32 42 68 / 88%) !important;
   backdrop-filter: blur(24px) saturate(135%);
 }
 
@@ -314,6 +313,10 @@ table tbody tr:hover {
 }
 
 @media (max-width: 640px) {
+  body::before {
+    background-position: right bottom;
+  }
+
   .rdp-month_caption {
     padding-inline: 34px !important;
   }
