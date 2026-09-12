@@ -667,9 +667,12 @@ function Header({
 
 function RightUtilityRail() {
   const [now, setNow] = useState<Date | null>(null);
+  const [utilityDate, setUtilityDate] = useState<Date | undefined>();
 
   useEffect(() => {
-    setNow(new Date());
+    const currentDate = new Date();
+    setNow(currentDate);
+    setUtilityDate(currentDate);
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
@@ -692,10 +695,7 @@ function RightUtilityRail() {
       aria-label="Date and time"
       className="fixed bottom-[220px] right-4 top-28 z-20 hidden w-[clamp(190px,16vw,210px)] flex-col gap-3 overflow-y-auto pb-2 xl:flex"
     >
-      <section className="utility-glass rounded-2xl border border-white/55 p-3 text-center shadow-[0_12px_30px_rgba(32,42,68,.1)]">
-        <div className="mb-2 flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-[.1em] text-[#202A44]">
-          <Clock3 aria-hidden="true" className="size-4 text-primary" /> Local time
-        </div>
+      <section className="utility-glass rounded-2xl border border-white/55 p-3 text-center">
         <div
           className="analog-clock mx-auto"
           role="img"
@@ -727,18 +727,16 @@ function RightUtilityRail() {
         </p>
       </section>
 
-      <section className="utility-glass rounded-2xl border border-white/55 p-2 shadow-[0_12px_30px_rgba(32,42,68,.1)]">
-        <div className="mb-1 flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-[.1em] text-[#202A44]">
-          <CalendarDays aria-hidden="true" className="size-4 text-primary" />
-          Calendar
-        </div>
+      <section
+        aria-label="Calendar"
+        className="utility-glass rounded-2xl border border-white/55 p-2"
+      >
         <Calendar
           mode="single"
-          selected={now ?? undefined}
+          selected={utilityDate}
+          onSelect={setUtilityDate}
           showOutsideDays={false}
-          disableNavigation
-          disabled={() => true}
-          className="mx-auto bg-transparent p-0 [--cell-size:clamp(23px,2vw,26px)]"
+          className="mx-auto bg-transparent p-0 [--cell-size:clamp(24px,2vw,26px)]"
           classNames={{
             root: 'w-full',
             month: 'w-full gap-2',
@@ -746,7 +744,6 @@ function RightUtilityRail() {
             weekdays: 'text-[10px]',
             week: 'mt-1',
             today: 'rounded-lg bg-primary text-[#202A44] font-black opacity-100',
-            disabled: 'opacity-100',
           }}
         />
       </section>

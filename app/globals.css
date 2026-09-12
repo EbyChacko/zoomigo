@@ -298,9 +298,6 @@ article.rounded-2xl.border {
   border: 4px solid rgb(255 255 255 / 74%);
   border-radius: 999px;
   background: rgb(255 255 255 / 38%);
-  box-shadow:
-    inset 0 0 0 1px rgb(32 42 68 / 8%),
-    0 12px 28px rgb(32 42 68 / 12%);
 }
 
 .clock-mark {
