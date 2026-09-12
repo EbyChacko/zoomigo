@@ -296,7 +296,7 @@ article.rounded-2xl.border {
 }
 
 .scroll-cue {
-  bottom: max(12px, env(safe-area-inset-bottom));
+  bottom: max(44px, calc(env(safe-area-inset-bottom) + 32px));
 }
 
 .scroll-cue-icon {

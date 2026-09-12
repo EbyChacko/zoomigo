@@ -777,9 +777,9 @@ function ScrollCue() {
       type="button"
       onClick={scrollContent}
       aria-label="Scroll down to see more content"
-      className="scroll-cue fixed left-1/2 z-30 grid size-11 -translate-x-1/2 place-items-center rounded-full border border-white/55 bg-white/30 text-[#202A44]/80 shadow-[0_4px_14px_rgba(32,42,68,.08)] backdrop-blur-md transition-colors hover:bg-white/45"
+      className="scroll-cue fixed left-1/2 z-30 flex min-h-11 -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-white/70 bg-white/45 px-3.5 py-2 text-xs font-extrabold uppercase tracking-[0.08em] text-[#202A44] shadow-[0_6px_18px_rgba(32,42,68,.12)] backdrop-blur-lg transition-colors hover:bg-white/60"
     >
-      <span className="sr-only">Scroll</span>
+      <span>Scroll</span>
       <ChevronsDown
         aria-hidden="true"
         className="scroll-cue-icon size-4 text-primary"
