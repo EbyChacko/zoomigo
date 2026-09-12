@@ -266,7 +266,7 @@ export default function HomePage() {
         }}
         onMenu={() => setMobileNav(!mobileNav)}
       />
-      <div className="w-full pt-24 lg:pl-[264px] xl:pr-[244px]">
+      <div className="w-full pt-24 lg:pl-[264px] xl:pr-[224px]">
         <Sidebar
           role={role}
           name={session.fullName ?? 'Zoomigo user'}
@@ -278,7 +278,7 @@ export default function HomePage() {
         <RightUtilityRail />
         <section
           id="dashboard-content"
-          className="content-viewport mx-auto min-w-0 max-w-[1050px] px-4 py-7 sm:px-6 lg:px-8 lg:py-10"
+          className="content-viewport mx-auto min-w-0 max-w-[1050px] px-4 py-5 sm:px-5 lg:px-6 lg:py-6"
         >
           {activeSection === 'account' ? (
             <AccountSettings
@@ -690,10 +690,10 @@ function RightUtilityRail() {
   return (
     <aside
       aria-label="Date and time"
-      className="fixed bottom-[220px] right-5 top-28 z-20 hidden w-[220px] flex-col gap-4 overflow-y-auto pb-2 xl:flex"
+      className="fixed bottom-[220px] right-4 top-28 z-20 hidden w-[clamp(190px,16vw,210px)] flex-col gap-3 overflow-y-auto pb-2 xl:flex"
     >
-      <section className="utility-glass rounded-3xl border border-white/55 p-5 text-center shadow-[0_16px_40px_rgba(32,42,68,.12)]">
-        <div className="mb-3 flex items-center justify-center gap-2 text-sm font-black uppercase tracking-[.12em] text-[#202A44]">
+      <section className="utility-glass rounded-2xl border border-white/55 p-3 text-center shadow-[0_12px_30px_rgba(32,42,68,.1)]">
+        <div className="mb-2 flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-[.1em] text-[#202A44]">
           <Clock3 aria-hidden="true" className="size-4 text-primary" /> Local time
         </div>
         <div
@@ -722,13 +722,13 @@ function RightUtilityRail() {
           />
           <span className="clock-centre" />
         </div>
-        <p className="mt-3 font-heading text-xl font-bold text-[#202A44]">
+        <p className="mt-2 font-heading text-base font-bold text-[#202A44]">
           {timeLabel}
         </p>
       </section>
 
-      <section className="utility-glass rounded-3xl border border-white/55 p-3 shadow-[0_16px_40px_rgba(32,42,68,.12)]">
-        <div className="mb-1 flex items-center justify-center gap-2 text-sm font-black uppercase tracking-[.12em] text-[#202A44]">
+      <section className="utility-glass rounded-2xl border border-white/55 p-2 shadow-[0_12px_30px_rgba(32,42,68,.1)]">
+        <div className="mb-1 flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-[.1em] text-[#202A44]">
           <CalendarDays aria-hidden="true" className="size-4 text-primary" />
           Calendar
         </div>
@@ -738,7 +738,7 @@ function RightUtilityRail() {
           showOutsideDays={false}
           disableNavigation
           disabled={() => true}
-          className="mx-auto bg-transparent p-0 [--cell-size:27px]"
+          className="mx-auto bg-transparent p-0 [--cell-size:clamp(23px,2vw,26px)]"
           classNames={{
             root: 'w-full',
             month: 'w-full gap-2',
@@ -903,7 +903,7 @@ function TomorrowCard({
   trip: Trip;
 }) {
   return (
-    <section className="tomorrow-card relative mb-7 overflow-hidden rounded-3xl border border-white/25 bg-[#202A44]/85 p-6 text-white shadow-[0_14px_40px_rgba(32,42,68,.22)] backdrop-blur-xl sm:p-8">
+    <section className="tomorrow-card relative mb-5 overflow-hidden rounded-2xl border border-white/25 bg-[#202A44]/85 p-4 text-white shadow-[0_12px_32px_rgba(32,42,68,.2)] backdrop-blur-xl sm:p-5">
       <Image
         src="/zoomigo-background.png"
         alt=""
@@ -975,8 +975,8 @@ function ParentDashboard({
   catalog: Catalog;
   onBook: (trip: Trip, existingId?: number) => void;
 }) {
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(
-    new Date(2026, 8, 18),
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(() =>
+    new Date(),
   );
   const [direction, setDirection] = useState<Direction>('both');
   const [children, setChildren] = useState(2);
@@ -991,6 +991,27 @@ function ParentDashboard({
   const [dirty, setDirty] = useState(false);
   const total = price * children * (direction === 'both' ? 2 : 1);
   const myTrips = trips;
+  const bookingDates = myTrips.reduce(
+    (dates, trip) => {
+      if (!trip.serviceDate) return dates;
+      const [year, month, day] = trip.serviceDate.split('-').map(Number);
+      if (!year || !month || !day) return dates;
+      const date = new Date(year, month - 1, day);
+      if (trip.status === 'accepted' || trip.status === 'completed') {
+        dates.confirmed.push(date);
+      } else if (trip.status === 'declined') {
+        dates.unavailable.push(date);
+      } else {
+        dates.awaiting.push(date);
+      }
+      return dates;
+    },
+    {
+      confirmed: [] as Date[],
+      awaiting: [] as Date[],
+      unavailable: [] as Date[],
+    },
+  );
   const childOptions = catalog.children.length
     ? catalog.children
     : [
@@ -1045,8 +1066,17 @@ function ParentDashboard({
     onBook(
       {
         id: Date.now(),
-        date: 'Friday',
-        shortDate: selectedDate ? `${selectedDate.getDate()} Sep` : '18 Sep',
+        date: selectedDate
+          ? new Intl.DateTimeFormat('en-IE', { weekday: 'long' }).format(
+              selectedDate,
+            )
+          : '',
+        shortDate: selectedDate
+          ? new Intl.DateTimeFormat('en-IE', {
+              day: 'numeric',
+              month: 'short',
+            }).format(selectedDate)
+          : '',
         time: pickupTime,
         returnTime:
           direction === 'both' || direction === 'home' ? returnTime : undefined,
@@ -1094,21 +1124,37 @@ function ParentDashboard({
       {tomorrowTrip && (
         <TomorrowCard accountRole="parent" trip={tomorrowTrip} />
       )}
-      <div className="grid gap-5 xl:grid-cols-[minmax(330px,1.05fr)_minmax(300px,.95fr)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(330px,1.05fr)_minmax(300px,.95fr)]">
         <Card>
           <CardHeading
             title="Choose a day"
             subtitle="Tap a date to book a school run."
-            badge="September"
+            badge={
+              selectedDate
+                ? new Intl.DateTimeFormat('en-IE', {
+                    month: 'long',
+                  }).format(selectedDate)
+                : undefined
+            }
           />
           <Calendar
             mode="single"
             selected={selectedDate}
+            modifiers={{
+              bookingConfirmed: bookingDates.confirmed,
+              bookingAwaiting: bookingDates.awaiting,
+              bookingUnavailable: bookingDates.unavailable,
+            }}
+            modifiersClassNames={{
+              bookingConfirmed: 'booking-dot booking-dot-confirmed',
+              bookingAwaiting: 'booking-dot booking-dot-awaiting',
+              bookingUnavailable: 'booking-dot booking-dot-unavailable',
+            }}
             onSelect={(date) => {
               setSelectedDate(date);
               setEditing(false);
             }}
-            className="mx-auto w-full max-w-[400px] p-0 [--cell-size:44px]"
+            className="mx-auto w-full max-w-[370px] p-0 [--cell-size:44px] sm:[--cell-size:42px]"
             classNames={{
               root: 'w-full',
               month: 'w-full',
@@ -1118,10 +1164,10 @@ function ParentDashboard({
                 'rounded-xl bg-primary text-[#2e2a20] shadow-[0_4px_0_#d7a500]',
             }}
           />
-          <div className="mt-5 flex flex-wrap gap-4 border-t border-border pt-4 text-sm font-bold text-muted-foreground">
-            <Legend color="#6aad55" label="Confirmed" />
-            <Legend color="#f0b927" label="Awaiting driver" />
-            <Legend color="#e56853" label="Unavailable" />
+          <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-3 text-xs font-bold text-muted-foreground">
+            <Legend color="#19C3C8" label="Confirmed" />
+            <Legend color="#FF6B2C" label="Awaiting driver" />
+            <Legend color="#6C4BD3" label="Unavailable" />
           </div>
         </Card>
         <Card>
@@ -2385,15 +2431,15 @@ function PageTitle({
   side?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+    <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
       <div>
         <p className="text-sm font-bold uppercase tracking-[.12em] text-primary">
           {eyebrow}
         </p>
-        <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight sm:text-4xl">
+        <h1 className="mt-1 font-heading text-2xl font-bold tracking-tight sm:text-3xl">
           {title}
         </h1>
-        <p className="mt-2 text-base text-muted-foreground">{subtitle}</p>
+        <p className="mt-1 text-sm text-muted-foreground sm:text-base">{subtitle}</p>
       </div>
       {side}
     </div>
@@ -2408,7 +2454,7 @@ function Card({
 }) {
   return (
     <section
-      className={`w-full rounded-2xl border border-border bg-white p-4 shadow-[0_10px_30px_rgba(35,51,38,.07)] sm:p-6 ${className}`}
+      className={`w-full rounded-2xl border border-border bg-white p-3 shadow-[0_8px_24px_rgba(35,51,38,.06)] sm:p-4 ${className}`}
     >
       {children}
     </section>
@@ -2426,7 +2472,7 @@ function CardHeading({
   return (
     <div className="flex items-start justify-between gap-3">
       <div>
-        <h2 className="font-heading text-xl font-bold">{title}</h2>
+        <h2 className="font-heading text-lg font-bold">{title}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
       </div>
       {badge && (

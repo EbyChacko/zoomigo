@@ -291,10 +291,11 @@ article.rounded-2xl.border {
 }
 
 .analog-clock {
+  --clock-size: clamp(102px, 8vw, 118px);
   position: relative;
-  width: 132px;
+  width: var(--clock-size);
   aspect-ratio: 1;
-  border: 5px solid rgb(255 255 255 / 74%);
+  border: 4px solid rgb(255 255 255 / 74%);
   border-radius: 999px;
   background: rgb(255 255 255 / 38%);
   box-shadow:
@@ -304,12 +305,12 @@ article.rounded-2xl.border {
 
 .clock-mark {
   position: absolute;
-  inset: 7px 50% 50%;
+  inset: 6px 50% 50%;
   width: 2px;
-  height: 8px;
+  height: 7px;
   border-radius: 999px;
   background: #202a44;
-  transform-origin: 50% 58px;
+  transform-origin: 50% calc((var(--clock-size) / 2) - 8px);
 }
 
 .clock-hand {
@@ -324,16 +325,16 @@ article.rounded-2xl.border {
 }
 
 .clock-hand-hour {
-  height: 35px;
+  height: calc(var(--clock-size) * 0.27);
 }
 
 .clock-hand-minute {
-  height: 47px;
+  height: calc(var(--clock-size) * 0.36);
   width: 3px;
 }
 
 .clock-hand-second {
-  height: 50px;
+  height: calc(var(--clock-size) * 0.39);
   width: 2px;
   background: #ff6b2c;
 }
@@ -349,6 +350,30 @@ article.rounded-2xl.border {
   border-radius: 999px;
   background: #6c4bd3;
   transform: translate(-50%, -50%);
+}
+
+.booking-dot button::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border: 1px solid rgb(255 255 255 / 90%);
+  border-radius: 999px;
+  transform: translateX(-50%);
+}
+
+.booking-dot-confirmed button::after {
+  background: #19c3c8;
+}
+
+.booking-dot-awaiting button::after {
+  background: #ff6b2c;
+}
+
+.booking-dot-unavailable button::after {
+  background: #6c4bd3;
 }
 
 main,

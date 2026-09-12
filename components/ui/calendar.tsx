@@ -198,6 +198,16 @@ function CalendarDayButton({
   ...props
 }: React.ComponentProps<typeof DayButton> & { locale?: Partial<Locale> }) {
   const defaultClassNames = getDefaultClassNames();
+  const bookingStatus = modifiers.bookingConfirmed
+    ? 'confirmed booking'
+    : modifiers.bookingAwaiting
+      ? 'booking awaiting driver'
+      : modifiers.bookingUnavailable
+        ? 'unavailable booking'
+        : null;
+  const accessibleLabel = [props['aria-label'], bookingStatus]
+    .filter(Boolean)
+    .join(', ');
 
   const ref = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => {
@@ -224,6 +234,7 @@ function CalendarDayButton({
         className,
       )}
       {...props}
+      aria-label={accessibleLabel || undefined}
     />
   );
 }
