@@ -267,7 +267,7 @@ export default function HomePage() {
         }}
         onMenu={() => setMobileNav(!mobileNav)}
       />
-      <div className="w-full pt-24 lg:pl-[264px] xl:pr-[224px]">
+      <div className="w-full lg:pl-[264px] xl:pr-[224px]">
         <Sidebar
           role={role}
           name={session.fullName ?? 'Zoomigo user'}
@@ -279,7 +279,7 @@ export default function HomePage() {
         <RightUtilityRail />
         <section
           id="dashboard-content"
-          className="content-viewport mx-auto min-w-0 max-w-[1050px] px-4 py-5 sm:px-5 lg:px-6 lg:py-6"
+          className="content-viewport mx-auto min-w-0 max-w-[1050px] px-4 pb-5 pt-28 sm:px-5 lg:px-6 lg:pb-6 lg:pt-28"
         >
           {activeSection === 'account' ? (
             <AccountSettings
@@ -753,7 +753,7 @@ function Header({
 
   return (
     <header
-      className={`floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/55 backdrop-blur-2xl transition-[transform,opacity] duration-300 sm:left-5 sm:right-5 lg:left-[284px] lg:right-5 ${hidden ? 'navbar-hidden' : ''}`}
+      className={`floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl transition-[transform,opacity] duration-300 sm:left-5 sm:right-5 lg:left-[284px] lg:right-5 ${hidden ? 'navbar-hidden' : ''}`}
     >
       <div className="mx-auto grid h-16 max-w-[1276px] grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-3 sm:px-4 lg:grid-cols-[minmax(0,1fr)_44px] lg:px-6">
         <button
@@ -1269,7 +1269,7 @@ function ParentDashboard({
       {tomorrowTrip && (
         <TomorrowCard accountRole="parent" trip={tomorrowTrip} />
       )}
-      <div className="grid items-start gap-3 xl:grid-cols-2">
+      <div className="grid items-start gap-3 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
         <Card className="booking-card">
           <CardHeading
             title="Choose a day"
@@ -1433,7 +1433,7 @@ function ParentDashboard({
                   />
                 </Field>
               </div>
-              <div className="mt-3 grid gap-2 min-[380px]:grid-cols-[1fr_112px]">
+              <div className="mt-3 grid gap-2 min-[380px]:grid-cols-[minmax(0,1fr)_132px]">
                 <Field label="Pickup address">
                   <input
                     value={address}
@@ -1514,7 +1514,7 @@ function ParentDashboard({
                 )}
               </div>
               {direction !== 'school' && (
-                <div className="mt-3">
+                <div className="mt-3 sm:max-w-[calc(50%-0.25rem)]">
                   <Field label="Home pickup time">
                     <input
                       type="time"

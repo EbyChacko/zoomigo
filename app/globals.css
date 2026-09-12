@@ -255,9 +255,9 @@ article.rounded-2xl.border {
 }
 
 .floating-navbar {
-  background: rgb(255 255 255 / 22%) !important;
+  background: rgb(255 255 255 / 64%) !important;
   backdrop-filter: blur(22px) saturate(140%);
-  box-shadow: none !important;
+  box-shadow: 0 14px 40px rgb(32 42 68 / 14%) !important;
   will-change: transform, opacity;
 }
 
@@ -284,7 +284,7 @@ article.rounded-2xl.border {
 }
 
 .content-viewport {
-  height: calc(100dvh - 296px);
+  height: calc(100dvh - 200px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -438,6 +438,10 @@ article.rounded-2xl.border {
 
 .booking-card {
   padding: 0.875rem;
+}
+
+.booking-form {
+  padding: 1rem;
 }
 
 .booking-form .form-control {
