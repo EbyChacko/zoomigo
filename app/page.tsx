@@ -859,14 +859,15 @@ function RightUtilityRail() {
           selected={utilityDate}
           onSelect={setUtilityDate}
           showOutsideDays={false}
-          className="mx-auto bg-transparent p-0 [--cell-size:clamp(24px,2vw,26px)]"
+          className="zoomigo-calendar mx-auto bg-transparent p-0 [--cell-size:clamp(24px,2vw,26px)]"
           classNames={{
             root: 'w-full',
             month: 'w-full gap-2',
             month_grid: 'w-full',
             weekdays: 'text-[10px]',
             week: 'mt-1',
-            today: 'rounded-lg bg-primary text-[#202A44] font-black opacity-100',
+            today: 'calendar-today',
+            selected: 'calendar-selected',
           }}
         />
       </section>
@@ -1274,14 +1275,13 @@ function ParentDashboard({
               setSelectedDate(date);
               setEditing(false);
             }}
-            className="mx-auto w-full max-w-[370px] p-0 [--cell-size:44px] sm:[--cell-size:42px]"
+            className="zoomigo-calendar mx-auto w-full max-w-[370px] p-0 [--cell-size:44px] sm:[--cell-size:42px]"
             classNames={{
               root: 'w-full',
               month: 'w-full',
               month_grid: 'w-full',
-              today: 'bg-[#e9f5d8] text-[#2f6d3a] font-extrabold',
-              selected:
-                'rounded-xl bg-primary text-[#2e2a20] shadow-[0_4px_0_#d7a500]',
+              today: 'calendar-today',
+              selected: 'calendar-selected',
             }}
           />
           <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-3 text-xs font-bold text-muted-foreground">

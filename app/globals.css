@@ -402,6 +402,28 @@ article.rounded-2xl.border {
   background: #6c4bd3;
 }
 
+.zoomigo-calendar .calendar-today:not(.calendar-selected),
+.zoomigo-calendar .calendar-today:not(.calendar-selected) > button {
+  border-radius: 10px !important;
+  background: rgb(255 230 109 / 52%) !important;
+  color: #202a44 !important;
+  font-weight: 800;
+}
+
+.zoomigo-calendar .calendar-selected {
+  border-radius: 10px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.zoomigo-calendar .calendar-selected > button,
+.zoomigo-calendar button[data-selected-single='true'] {
+  border-radius: 10px !important;
+  background: #ff6b2c !important;
+  color: white !important;
+  box-shadow: 0 3px 0 rgb(160 62 24 / 72%) !important;
+}
+
 main,
 section,
 article,
