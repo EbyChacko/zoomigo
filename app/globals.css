@@ -192,6 +192,18 @@
   .auth-card.wide {
     @apply max-w-2xl;
   }
+  .auth-entry-card {
+    @apply max-w-[540px];
+  }
+  .auth-tab {
+    @apply min-h-11 rounded-xl px-4 text-sm font-black text-[#202A44]/65 transition-colors;
+  }
+  .auth-tab.active {
+    @apply bg-white text-[#202A44] shadow-sm;
+  }
+  .auth-security-note {
+    @apply flex items-start gap-3 rounded-2xl border border-white/75 bg-white/45 p-4;
+  }
   .auth-primary,
   .auth-secondary {
     @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-base font-bold transition-colors;
@@ -207,6 +219,9 @@
   }
   .role-choice.selected {
     @apply border-primary bg-secondary text-primary shadow-sm;
+  }
+  .role-choice.compact {
+    @apply min-h-14 rounded-xl;
   }
 }
 

@@ -334,38 +334,121 @@ export default function HomePage() {
 }
 
 function AuthScreen() {
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  const [signupRole, setSignupRole] = useState<'parent' | 'driver'>('parent');
+
   return (
     <main className="auth-shell">
       <div className="auth-backdrop" />
-      <section className="auth-card">
-        <ZoomigoLogo className="mx-auto w-56" />
-        <h1 className="mt-2 text-4xl font-bold tracking-tight">
+      <section className="auth-card auth-entry-card">
+        <ZoomigoLogo className="mx-auto w-48 sm:w-56" />
+        <p className="mt-2 text-center text-sm font-bold text-[#202A44]/70">
           Your friendly travel Companion.
-        </h1>
-        <p className="mt-4 text-lg text-muted-foreground">
-          Sign in securely to see only the tools and school-trip information
-          approved for your account.
         </p>
-        <div className="mt-8 grid gap-3">
-          <a
-            href="/signin-with-chatgpt?return_to=%2F"
-            target="_top"
-            className="auth-primary"
+
+        <div
+          className="auth-tabs mt-6 grid grid-cols-2 gap-1 rounded-2xl bg-white/55 p-1"
+          role="group"
+          aria-label="Account access"
+        >
+          <button
+            type="button"
+            aria-pressed={authMode === 'login'}
+            onClick={() => setAuthMode('login')}
+            className={`auth-tab ${authMode === 'login' ? 'active' : ''}`}
           >
-            <ShieldCheck className="size-5" /> Log in with ChatGPT
-          </a>
-          <a
-            href="/signin-with-chatgpt?return_to=%2F"
-            target="_top"
-            className="auth-secondary"
+            Log in
+          </button>
+          <button
+            type="button"
+            aria-pressed={authMode === 'signup'}
+            onClick={() => setAuthMode('signup')}
+            className={`auth-tab ${authMode === 'signup' ? 'active' : ''}`}
           >
-            <UserRoundPlus className="size-5" /> Sign up with verified email
-          </a>
+            Sign up
+          </button>
         </div>
-        <p className="mt-5 text-sm text-muted-foreground">
-          Secure sign-in verifies the email account you use. New drivers and
-          parents then wait for administrator approval.
-        </p>
+
+        {authMode === 'login' ? (
+          <form
+            action="/signin-with-chatgpt"
+            method="get"
+            target="_top"
+            className="mt-6"
+          >
+            <input type="hidden" name="return_to" value="/" />
+            <div className="auth-security-note">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#19C3C8]/15 text-[#202A44]">
+                <ShieldCheck aria-hidden="true" className="size-5" />
+              </span>
+              <div>
+                <h1 className="font-heading text-xl font-bold text-[#202A44]">
+                  Welcome back
+                </h1>
+                <p className="mt-1 text-sm leading-5 text-muted-foreground">
+                  Continue with your verified email to open your approved
+                  Zoomigo account.
+                </p>
+              </div>
+            </div>
+            <button type="submit" className="auth-primary mt-5 w-full">
+              <ShieldCheck aria-hidden="true" className="size-5" />
+              Log in securely
+            </button>
+          </form>
+        ) : (
+          <form
+            action="/signin-with-chatgpt"
+            method="get"
+            target="_top"
+            className="mt-6"
+            onSubmit={() =>
+              window.localStorage.setItem(
+                'zoomigo-signup-role',
+                signupRole,
+              )
+            }
+          >
+            <input type="hidden" name="return_to" value="/" />
+            <div className="text-center">
+              <h1 className="font-heading text-xl font-bold text-[#202A44]">
+                Create your account
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Choose your account type, then verify your email.
+              </p>
+            </div>
+            <fieldset className="mt-5">
+              <legend className="field-label">Sign up as</legend>
+              <div className="mt-2 grid grid-cols-2 gap-3">
+                {(['parent', 'driver'] as const).map((item) => (
+                  <button
+                    type="button"
+                    key={item}
+                    aria-pressed={signupRole === item}
+                    onClick={() => setSignupRole(item)}
+                    className={`role-choice compact ${signupRole === item ? 'selected' : ''}`}
+                  >
+                    {item === 'parent' ? (
+                      <Users aria-hidden="true" className="size-5" />
+                    ) : (
+                      <CarFront aria-hidden="true" className="size-5" />
+                    )}
+                    <span>{item}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <button type="submit" className="auth-primary mt-5 w-full">
+              <UserRoundPlus aria-hidden="true" className="size-5" />
+              Verify email and continue
+            </button>
+            <p className="mt-4 text-center text-xs leading-5 text-muted-foreground">
+              The administrator will be notified and must approve your account
+              before access is activated.
+            </p>
+          </form>
+        )}
       </section>
     </main>
   );
@@ -385,6 +468,15 @@ function SignupScreen({
   const [eircode, setEircode] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const savedRole = window.localStorage.getItem('zoomigo-signup-role');
+    if (savedRole === 'parent' || savedRole === 'driver') {
+      setRole(savedRole);
+      window.localStorage.removeItem('zoomigo-signup-role');
+    }
+  }, []);
+
   const submit = async () => {
     setSaving(true);
     setError('');
