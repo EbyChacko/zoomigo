@@ -295,6 +295,10 @@ article.rounded-2xl.border {
   );
 }
 
+.scroll-cue {
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+
 .scroll-cue-icon {
   animation: scroll-cue-bob 1.5s ease-in-out infinite;
 }
