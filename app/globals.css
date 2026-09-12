@@ -255,8 +255,16 @@ article.rounded-2xl.border {
 }
 
 .floating-navbar {
-  background: rgb(255 255 255 / 64%) !important;
+  background: rgb(255 255 255 / 22%) !important;
   backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: none !important;
+  will-change: transform, opacity;
+}
+
+.floating-navbar.navbar-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(-100% - 2rem));
 }
 section.rounded-2xl.border,
 article.rounded-2xl.border {
@@ -319,12 +327,12 @@ article.rounded-2xl.border {
 }
 
 .utility-glass {
-  background: rgb(255 255 255 / 28%) !important;
-  backdrop-filter: blur(14px) saturate(125%);
+  background: rgb(255 255 255 / 52%) !important;
+  backdrop-filter: blur(18px) saturate(130%);
 }
 
 .analog-clock {
-  --clock-size: clamp(102px, 8vw, 118px);
+  --clock-size: clamp(92px, 7vw, 104px);
   position: relative;
   width: var(--clock-size);
   aspect-ratio: 1;
@@ -426,6 +434,25 @@ article.rounded-2xl.border {
   background: #ff6b2c !important;
   color: white !important;
   box-shadow: 0 3px 0 rgb(160 62 24 / 72%) !important;
+}
+
+.booking-card {
+  padding: 0.875rem;
+}
+
+.booking-form .form-control {
+  height: 2.5rem;
+  font-size: 0.875rem;
+}
+
+.booking-form label > div {
+  margin-top: 0.375rem;
+}
+
+.booking-form > button {
+  min-height: 2.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
 }
 
 main,

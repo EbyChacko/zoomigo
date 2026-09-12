@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   AlertTriangle,
@@ -729,8 +729,32 @@ function Header({
   onNotifications: () => void;
   onMenu: () => void;
 }) {
+  const [hidden, setHidden] = useState(false);
+  const lastScrollTop = useRef(0);
+
+  useEffect(() => {
+    const content = document.getElementById('dashboard-content');
+    if (!content) return;
+
+    const handleScroll = () => {
+      const currentScrollTop = content.scrollTop;
+      const movement = currentScrollTop - lastScrollTop.current;
+
+      if (currentScrollTop <= 16) setHidden(false);
+      else if (movement > 2) setHidden(true);
+      else if (movement < -2) setHidden(false);
+
+      lastScrollTop.current = currentScrollTop;
+    };
+
+    content.addEventListener('scroll', handleScroll, { passive: true });
+    return () => content.removeEventListener('scroll', handleScroll);
+  }, []);
+
   return (
-    <header className="floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl sm:left-5 sm:right-5 lg:left-[284px] lg:right-5">
+    <header
+      className={`floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/55 backdrop-blur-2xl transition-[transform,opacity] duration-300 sm:left-5 sm:right-5 lg:left-[284px] lg:right-5 ${hidden ? 'navbar-hidden' : ''}`}
+    >
       <div className="mx-auto grid h-16 max-w-[1276px] grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-3 sm:px-4 lg:grid-cols-[minmax(0,1fr)_44px] lg:px-6">
         <button
           aria-label="Open menu"
@@ -818,7 +842,7 @@ function RightUtilityRail() {
       aria-label="Date and time"
       className="fixed bottom-[220px] right-4 top-28 z-20 hidden w-[clamp(190px,16vw,210px)] flex-col gap-3 overflow-y-auto pb-2 xl:flex"
     >
-      <section className="utility-glass rounded-2xl border border-white/55 p-3 text-center">
+      <section className="utility-glass rounded-2xl border border-white/75 p-2.5 text-center">
         <div
           className="analog-clock mx-auto"
           role="img"
@@ -852,20 +876,20 @@ function RightUtilityRail() {
 
       <section
         aria-label="Calendar"
-        className="utility-glass rounded-2xl border border-white/55 p-2"
+        className="utility-glass rounded-2xl border border-white/75 p-2.5"
       >
         <Calendar
           mode="single"
           selected={utilityDate}
           onSelect={setUtilityDate}
           showOutsideDays={false}
-          className="zoomigo-calendar mx-auto bg-transparent p-0 [--cell-size:clamp(24px,2vw,26px)]"
+          className="zoomigo-calendar mx-auto bg-transparent p-0 [--cell-size:25px]"
           classNames={{
-            root: 'w-full',
-            month: 'w-full gap-2',
-            month_grid: 'w-full',
-            weekdays: 'text-[10px]',
-            week: 'mt-1',
+            root: 'mx-auto w-fit max-w-full',
+            month: 'flex w-fit flex-col gap-2',
+            month_grid: 'w-fit',
+            weekdays: 'grid grid-cols-7 text-[10px]',
+            week: 'mt-1 grid grid-cols-7',
             today: 'calendar-today',
             selected: 'calendar-selected',
           }}
@@ -1245,8 +1269,8 @@ function ParentDashboard({
       {tomorrowTrip && (
         <TomorrowCard accountRole="parent" trip={tomorrowTrip} />
       )}
-      <div className="grid gap-4 xl:grid-cols-[minmax(330px,1.05fr)_minmax(300px,.95fr)]">
-        <Card>
+      <div className="grid items-start gap-3 xl:grid-cols-2">
+        <Card className="booking-card">
           <CardHeading
             title="Choose a day"
             subtitle="Tap a date to book a school run."
@@ -1275,22 +1299,24 @@ function ParentDashboard({
               setSelectedDate(date);
               setEditing(false);
             }}
-            className="zoomigo-calendar mx-auto w-full max-w-[370px] p-0 [--cell-size:44px] sm:[--cell-size:42px]"
+            className="zoomigo-calendar mx-auto w-fit max-w-full p-0 [--cell-size:36px] sm:[--cell-size:38px]"
             classNames={{
-              root: 'w-full',
-              month: 'w-full',
-              month_grid: 'w-full',
+              root: 'mx-auto w-fit max-w-full',
+              month: 'flex w-fit flex-col gap-2',
+              month_grid: 'w-fit',
+              weekdays: 'grid grid-cols-7',
+              week: 'mt-1 grid grid-cols-7',
               today: 'calendar-today',
               selected: 'calendar-selected',
             }}
           />
-          <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-3 text-xs font-bold text-muted-foreground">
+          <div className="mt-3 flex flex-wrap gap-3 border-t border-border pt-2.5 text-xs font-bold text-muted-foreground">
             <Legend color="#19C3C8" label="Confirmed" />
             <Legend color="#FF6B2C" label="Awaiting driver" />
             <Legend color="#6C4BD3" label="Unavailable" />
           </div>
         </Card>
-        <Card>
+        <Card className="booking-card booking-form">
           {existingTrip && !editing ? (
             <div>
               <p className="text-sm font-bold uppercase tracking-[.12em] text-primary">
@@ -1355,7 +1381,7 @@ function ParentDashboard({
               <p className="mt-1 text-xs text-muted-foreground">
                 Who’s travelling and where are they going?
               </p>
-              <fieldset className="mt-5">
+              <fieldset className="mt-3">
                 <legend className="mb-2 text-sm font-bold">
                   Trip direction
                 </legend>
@@ -1369,14 +1395,14 @@ function ParentDashboard({
                         setDirty(true);
                       }}
                       aria-pressed={direction === value}
-                      className={`min-h-16 rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${direction === value ? directionStyle[value].className + ' shadow-sm' : 'border-border bg-white text-muted-foreground hover:bg-muted'}`}
+                      className={`min-h-12 rounded-xl border-2 px-2 py-1.5 text-xs font-bold transition ${direction === value ? directionStyle[value].className + ' shadow-sm' : 'border-border bg-white text-muted-foreground hover:bg-muted'}`}
                     >
                       {directionStyle[value].short}
                     </button>
                   ))}
                 </div>
               </fieldset>
-              <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="mt-3 grid grid-cols-2 gap-2">
                 <Field label="Children">
                   <select
                     value={children}
@@ -1407,7 +1433,7 @@ function ParentDashboard({
                   />
                 </Field>
               </div>
-              <div className="mt-4 grid gap-3 min-[380px]:grid-cols-[1fr_120px]">
+              <div className="mt-3 grid gap-2 min-[380px]:grid-cols-[1fr_112px]">
                 <Field label="Pickup address">
                   <input
                     value={address}
@@ -1429,7 +1455,7 @@ function ParentDashboard({
                   />
                 </Field>
               </div>
-              <div className="mt-5 flex items-center justify-between rounded-xl bg-[#fff7d8] p-3">
+              <div className="mt-3 flex items-center justify-between rounded-xl bg-[#fff7d8] p-2.5">
                 <div>
                   <p className="text-sm font-bold text-[#6d5815]">
                     Estimated total
@@ -1445,7 +1471,7 @@ function ParentDashboard({
                   {euro.format(total)}
                 </strong>
               </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {direction !== 'home' && (
                   <Field label="To school driver">
                     <select
@@ -1488,7 +1514,7 @@ function ParentDashboard({
                 )}
               </div>
               {direction !== 'school' && (
-                <div className="mt-4">
+                <div className="mt-3">
                   <Field label="Home pickup time">
                     <input
                       type="time"
