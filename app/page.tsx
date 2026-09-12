@@ -11,6 +11,7 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  ChevronsDown,
   CircleEuro,
   Clock3,
   CreditCard,
@@ -311,6 +312,7 @@ export default function HomePage() {
             />
           )}
         </section>
+        <ScrollCue />
       </div>
       {notificationsOpen && (
         <NotificationPanel
@@ -662,6 +664,35 @@ function Header({
         </button>
       </div>
     </header>
+  );
+}
+
+function ScrollCue() {
+  const scrollContent = () => {
+    const content = document.getElementById('dashboard-content');
+    if (!content) return;
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    content.scrollBy({
+      top: Math.max(240, content.clientHeight * 0.7),
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={scrollContent}
+      aria-label="Scroll down to see more content"
+      className="scroll-cue fixed bottom-[204px] left-1/2 z-30 flex min-h-11 -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/80 bg-white/72 px-3 py-2 text-xs font-black uppercase tracking-[.08em] text-[#202A44] shadow-[0_8px_24px_rgba(32,42,68,.14)] backdrop-blur-xl transition-colors hover:bg-white lg:left-[calc(50%+132px)] xl:left-[calc(50%+20px)]"
+    >
+      <span>Scroll</span>
+      <ChevronsDown
+        aria-hidden="true"
+        className="scroll-cue-icon size-4 text-primary"
+      />
+    </button>
   );
 }
 
