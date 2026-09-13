@@ -6,6 +6,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
 
 export const schools = sqliteTable(
   'schools',
@@ -81,8 +82,22 @@ export const children = sqliteTable(
     schoolId: integer('school_id')
       .notNull()
       .references(() => schools.id),
+    fullName: text('full_name'),
     firstName: text('first_name').notNull(),
     lastName: text('last_name').notNull(),
+    nickname: text('nickname'),
+    gender: text('gender', { enum: ['male', 'female'] }),
+    age: integer('age'),
+    className: text('class_name'),
+    schoolName: text('school_name'),
+    schoolAddress: text('school_address'),
+    schoolEircode: text('school_eircode'),
+    schoolOpensAt: text('school_opens_at'),
+    schoolClosesAt: text('school_closes_at'),
+    homeAddress: text('home_address'),
+    homeEircode: text('home_eircode'),
+    photoKey: text('photo_key'),
+    photoContentType: text('photo_content_type'),
     notes: text('notes'),
     active: integer('active', { mode: 'boolean' }).notNull().default(true),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
@@ -217,6 +232,10 @@ export const tripLegs = sqliteTable(
       .references(() => trips.id),
     direction: text('direction', { enum: ['school', 'home'] }).notNull(),
     pickupTime: text('pickup_time').notNull(),
+    pickupAddress: text('pickup_address'),
+    pickupEircode: text('pickup_eircode'),
+    destinationAddress: text('destination_address'),
+    destinationEircode: text('destination_eircode'),
     assignedDriverId: integer('assigned_driver_id').references(() => users.id),
     status: text('status', {
       enum: ['awaiting', 'accepted', 'declined', 'completed'],
@@ -231,6 +250,45 @@ export const tripLegs = sqliteTable(
       table.assignedDriverId,
       table.status,
     ),
+  ],
+);
+
+export const fees = sqliteTable(
+  'fees',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tripId: integer('trip_id')
+      .notNull()
+      .references(() => trips.id),
+    tripLegId: integer('trip_leg_id')
+      .notNull()
+      .references(() => tripLegs.id),
+    parentId: integer('parent_id')
+      .notNull()
+      .references(() => users.id),
+    childId: integer('child_id')
+      .notNull()
+      .references(() => children.id),
+    driverId: integer('driver_id').references(() => users.id),
+    serviceDate: text('service_date').notNull(),
+    direction: text('direction', { enum: ['school', 'home'] }).notNull(),
+    amount: real('amount').notNull(),
+    status: text('status', {
+      enum: ['awaiting_approval', 'due', 'part_paid', 'paid', 'void'],
+    })
+      .notNull()
+      .default('awaiting_approval'),
+    approvedAt: integer('approved_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_fees_trip_leg').on(table.tripLegId),
+    index('idx_fees_parent_date').on(table.parentId, table.serviceDate),
+    index('idx_fees_driver_status').on(table.driverId, table.status),
+    uniqueIndex('idx_fees_child_date_direction_active')
+      .on(table.childId, table.serviceDate, table.direction)
+      .where(sql`${table.status} <> 'void'`),
   ],
 );
 
@@ -265,6 +323,8 @@ export const payments = sqliteTable(
     tripId: integer('trip_id')
       .notNull()
       .references(() => trips.id),
+    feeId: integer('fee_id').references(() => fees.id),
+    childId: integer('child_id').references(() => children.id),
     parentId: integer('parent_id')
       .notNull()
       .references(() => users.id),
@@ -277,6 +337,7 @@ export const payments = sqliteTable(
   },
   (table) => [
     index('idx_payments_trip').on(table.tripId),
+    index('idx_payments_fee').on(table.feeId),
     index('idx_payments_parent').on(table.parentId, table.receivedAt),
   ],
 );

@@ -12,36 +12,100 @@ export async function PATCH(
     const now = Date.now();
     if (!tripId)
       return Response.json({ error: 'Invalid trip.' }, { status: 400 });
-    const requestedDirection = String(body.direction || '');
+    const requestedDirection =
+      typeof body.direction === 'string' ? body.direction : '';
     if (['school', 'home', 'both'].includes(requestedDirection)) {
       const ownedQuery =
         actor.role === 'admin'
-          ? 'SELECT id, price_per_child_per_leg AS price FROM trips WHERE id=?'
-          : 'SELECT id, price_per_child_per_leg AS price FROM trips WHERE id=? AND parent_id=?';
+          ? 'SELECT id, parent_id AS parentId, price_per_child_per_leg AS price FROM trips WHERE id=?'
+          : 'SELECT id, parent_id AS parentId, price_per_child_per_leg AS price FROM trips WHERE id=? AND parent_id=?';
       const owned = await env.DB.prepare(ownedQuery)
         .bind(...(actor.role === 'admin' ? [tripId] : [tripId, actor.id]))
-        .first<{ id: number; price: number }>();
+        .first<{ id: number; parentId: number; price: number }>();
       if (!owned)
         return Response.json({ error: 'Trip not found.' }, { status: 404 });
       const direction = requestedDirection,
         schoolDriverId = Number(body.schoolDriverId) || null,
-        homeDriverId = Number(body.homeDriverId) || schoolDriverId,
+        homeDriverId = Number(body.homeDriverId) || null,
         childIds = Array.isArray(body.childIds)
           ? body.childIds.map(Number).filter(Boolean)
           : [];
-      const childCount = childIds.length || 1;
-      const total =
-        Number(owned.price) * childCount * (direction === 'both' ? 2 : 1);
+      if (
+        childIds.length !== 1 ||
+        (direction !== 'home' && !schoolDriverId) ||
+        (direction !== 'school' && !homeDriverId)
+      )
+        return Response.json(
+          { error: 'Choose one child and a driver for each trip direction.' },
+          { status: 400 },
+        );
+      const driverIds = [schoolDriverId, homeDriverId].filter(
+        (id): id is number => Boolean(id),
+      );
+      const availableDrivers = await env.DB.prepare(
+        `SELECT COUNT(*) AS count FROM users WHERE id IN (${driverIds.map(() => '?').join(',')}) AND role='driver' AND active=1 AND approval_status='approved'`,
+      )
+        .bind(...driverIds)
+        .first<{ count: number }>();
+      if (Number(availableDrivers?.count ?? 0) !== new Set(driverIds).size)
+        return Response.json(
+          { error: 'Choose an available approved driver.' },
+          { status: 400 },
+        );
+      const child = await env.DB.prepare(
+        `SELECT c.id, c.school_id AS schoolId,
+         COALESCE(c.home_address,p.address) AS homeAddress,
+         COALESCE(c.home_eircode,p.eircode) AS homeEircode,
+         COALESCE(c.school_address,s.address) AS schoolAddress,
+         COALESCE(c.school_eircode,s.eircode) AS schoolEircode
+         FROM children c JOIN users p ON p.id=c.parent_id JOIN schools s ON s.id=c.school_id
+         WHERE c.id=? AND c.parent_id=? AND c.active=1`,
+      )
+        .bind(childIds[0], owned.parentId)
+        .first<{
+          id: number;
+          schoolId: number;
+          homeAddress: string;
+          homeEircode: string;
+          schoolAddress: string;
+          schoolEircode: string;
+        }>();
+      if (!child)
+        return Response.json(
+          { error: 'Choose a child from this parent account.' },
+          { status: 403 },
+        );
+      const serviceDate =
+        typeof body.serviceDate === 'string' ? body.serviceDate : '';
+      const requestedLegs =
+        direction === 'both' ? ['school', 'home'] : [direction];
+      const duplicate = await env.DB.prepare(
+        `SELECT tl.direction FROM trip_children tc
+         JOIN trips t ON t.id=tc.trip_id JOIN trip_legs tl ON tl.trip_id=t.id
+         WHERE tc.child_id=? AND t.service_date=? AND t.id!=?
+         AND t.status NOT IN ('declined','closed') AND tl.status!='declined'
+         AND tl.direction IN (${requestedLegs.map(() => '?').join(',')}) LIMIT 1`,
+      )
+        .bind(child.id, serviceDate, tripId, ...requestedLegs)
+        .first<{ direction: string }>();
+      if (duplicate)
+        return Response.json(
+          { error: 'This child already has that trip direction on this date.' },
+          { status: 409 },
+        );
+      const total = Number(owned.price) * requestedLegs.length;
       await env.DB.batch([
+        env.DB.prepare('DELETE FROM fees WHERE trip_id=?').bind(tripId),
         env.DB.prepare(
-          "UPDATE trips SET pickup_time=?,return_time=?,direction=?,pickup_address=?,pickup_eircode=?,child_count=?,total_price=?,status='awaiting',assigned_driver_id=?,updated_at=? WHERE id=?",
+          "UPDATE trips SET school_id=?,service_date=?,pickup_time=?,return_time=?,direction=?,pickup_address=?,pickup_eircode=?,child_count=1,total_price=?,status='awaiting',assigned_driver_id=?,updated_at=? WHERE id=?",
         ).bind(
-          body.pickupTime,
+          child.schoolId,
+          serviceDate,
+          body.pickupTime || body.returnTime,
           body.returnTime || null,
           direction,
-          String(body.pickupAddress),
-          String(body.pickupEircode).toUpperCase(),
-          childCount,
+          child.homeAddress,
+          child.homeEircode,
           total,
           schoolDriverId || homeDriverId,
           now,
@@ -62,31 +126,95 @@ export async function PATCH(
       if (direction !== 'home')
         legs.push(
           env.DB.prepare(
-            "INSERT INTO trip_legs (trip_id,direction,pickup_time,assigned_driver_id,status,updated_at) VALUES (?,'school',?,?,'awaiting',?)",
-          ).bind(tripId, body.pickupTime, schoolDriverId, now),
+            "INSERT INTO trip_legs (trip_id,direction,pickup_time,pickup_address,pickup_eircode,destination_address,destination_eircode,assigned_driver_id,status,updated_at) VALUES (?,'school',?,?,?,?,?,?,'awaiting',?)",
+          ).bind(
+            tripId,
+            body.pickupTime,
+            child.homeAddress,
+            child.homeEircode,
+            child.schoolAddress,
+            child.schoolEircode,
+            schoolDriverId,
+            now,
+          ),
+          env.DB.prepare(
+            `INSERT INTO fees (trip_id,trip_leg_id,parent_id,child_id,driver_id,service_date,direction,amount,status,created_at,updated_at)
+             SELECT ?,id,?,?,?,?,?,?,'awaiting_approval',?,? FROM trip_legs WHERE trip_id=? AND direction='school'`,
+          ).bind(
+            tripId,
+            owned.parentId,
+            child.id,
+            schoolDriverId,
+            serviceDate,
+            'school',
+            owned.price,
+            now,
+            now,
+            tripId,
+          ),
         );
       if (direction !== 'school')
         legs.push(
           env.DB.prepare(
-            "INSERT INTO trip_legs (trip_id,direction,pickup_time,assigned_driver_id,status,updated_at) VALUES (?,'home',?,?,'awaiting',?)",
-          ).bind(tripId, body.returnTime || body.pickupTime, homeDriverId, now),
+            "INSERT INTO trip_legs (trip_id,direction,pickup_time,pickup_address,pickup_eircode,destination_address,destination_eircode,assigned_driver_id,status,updated_at) VALUES (?,'home',?,?,?,?,?,?,'awaiting',?)",
+          ).bind(
+            tripId,
+            body.returnTime,
+            child.schoolAddress,
+            child.schoolEircode,
+            child.homeAddress,
+            child.homeEircode,
+            homeDriverId,
+            now,
+          ),
+          env.DB.prepare(
+            `INSERT INTO fees (trip_id,trip_leg_id,parent_id,child_id,driver_id,service_date,direction,amount,status,created_at,updated_at)
+             SELECT ?,id,?,?,?,?,?,?,'awaiting_approval',?,? FROM trip_legs WHERE trip_id=? AND direction='home'`,
+          ).bind(
+            tripId,
+            owned.parentId,
+            child.id,
+            homeDriverId,
+            serviceDate,
+            'home',
+            owned.price,
+            now,
+            now,
+            tripId,
+          ),
         );
       if (legs.length) await env.DB.batch(legs);
-      const ids = [...new Set([schoolDriverId, homeDriverId].filter(Boolean))];
-      if (ids.length)
+      const assignments = [
+        direction !== 'home'
+          ? { driverId: schoolDriverId, direction: 'to-school' }
+          : null,
+        direction !== 'school'
+          ? { driverId: homeDriverId, direction: 'to-home' }
+          : null,
+      ].filter((item): item is { driverId: number; direction: string } =>
+        Boolean(item?.driverId),
+      );
+      if (assignments.length)
         await env.DB.batch(
-          ids.map((id) =>
+          assignments.map((assignment) =>
             env.DB.prepare(
-              "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Updated trip needs approval','A parent changed this booking. Please review it again.','delivered',?)",
-            ).bind(id, tripId, now),
+              "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app',?,?, 'delivered',?)",
+            ).bind(
+              assignment.driverId,
+              tripId,
+              `Updated ${assignment.direction} trip`,
+              'A parent changed this booking. Please review and approve it again.',
+              now,
+            ),
           ),
         );
       return Response.json({ ok: true, status: 'awaiting' });
     }
     if (!['driver', 'admin'].includes(actor.role))
       return Response.json({ error: 'Not allowed.' }, { status: 403 });
-    const action = String(body.action || ''),
-      legDirection = String(body.legDirection || '');
+    const action = typeof body.action === 'string' ? body.action : '',
+      legDirection =
+        typeof body.legDirection === 'string' ? body.legDirection : '';
     if (
       ['accept', 'decline', 'complete'].includes(action) &&
       ['school', 'home'].includes(legDirection)
@@ -97,24 +225,40 @@ export async function PATCH(
           : action === 'decline'
             ? 'declined'
             : 'completed';
+      const expectedStatus = action === 'complete' ? 'accepted' : 'awaiting';
       const predicate =
         actor.role === 'admin'
-          ? 'trip_id=? AND direction=?'
-          : 'trip_id=? AND direction=? AND assigned_driver_id=?';
+          ? 'trip_id=? AND direction=? AND status=?'
+          : 'trip_id=? AND direction=? AND status=? AND assigned_driver_id=?';
       const statement = env.DB.prepare(
         `UPDATE trip_legs SET status=?,updated_at=? WHERE ${predicate}`,
       );
       const result =
         actor.role === 'admin'
-          ? await statement.bind(status, now, tripId, legDirection).run()
+          ? await statement
+              .bind(status, now, tripId, legDirection, expectedStatus)
+              .run()
           : await statement
-              .bind(status, now, tripId, legDirection, actor.id)
+              .bind(status, now, tripId, legDirection, expectedStatus, actor.id)
               .run();
       if (!result.meta.changes)
         return Response.json(
           { error: 'Trip leg was already changed.' },
           { status: 409 },
         );
+      if (action === 'accept')
+        await env.DB.prepare(
+          `UPDATE fees SET driver_id=(SELECT assigned_driver_id FROM trip_legs WHERE trip_id=? AND direction=?), status='due', approved_at=?, updated_at=?
+           WHERE trip_id=? AND direction=?`,
+        )
+          .bind(tripId, legDirection, now, now, tripId, legDirection)
+          .run();
+      if (action === 'decline')
+        await env.DB.prepare(
+          "UPDATE fees SET status='void', updated_at=? WHERE trip_id=? AND direction=?",
+        )
+          .bind(now, tripId, legDirection)
+          .run();
     } else if (['transfer', 'reassign'].includes(action)) {
       const target = Number(body.targetDriverId);
       if (!target || !['school', 'home'].includes(legDirection))
@@ -122,13 +266,40 @@ export async function PATCH(
           { error: 'Choose a driver and trip direction.' },
           { status: 400 },
         );
+      const availableDriver = await env.DB.prepare(
+        "SELECT id FROM users WHERE id=? AND role='driver' AND active=1 AND approval_status='approved'",
+      )
+        .bind(target)
+        .first();
+      if (!availableDriver)
+        return Response.json(
+          { error: 'Choose an active approved driver.' },
+          { status: 400 },
+        );
+      const transferStatement = env.DB.prepare(
+        `UPDATE trip_legs SET assigned_driver_id=?,status='awaiting',updated_at=?
+         WHERE trip_id=? AND direction=? AND status IN ('awaiting','accepted')${actor.role === 'driver' ? ' AND assigned_driver_id=?' : ''}`,
+      );
+      const transferResult =
+        actor.role === 'driver'
+          ? await transferStatement
+              .bind(target, now, tripId, legDirection, actor.id)
+              .run()
+          : await transferStatement
+              .bind(target, now, tripId, legDirection)
+              .run();
+      if (!transferResult.meta.changes)
+        return Response.json(
+          { error: 'Only the assigned driver can transfer this trip.' },
+          { status: 409 },
+        );
       await env.DB.prepare(
-        "UPDATE trip_legs SET assigned_driver_id=?,status='awaiting',updated_at=? WHERE trip_id=? AND direction=?",
+        "UPDATE fees SET driver_id=?,status='awaiting_approval',approved_at=NULL,updated_at=? WHERE trip_id=? AND direction=?",
       )
         .bind(target, now, tripId, legDirection)
         .run();
       await env.DB.prepare(
-              "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Transferred trip needs approval','A trip was transferred to you. Please review and accept if available.','delivered',?)",
+        "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Transferred trip needs approval','A trip was transferred to you. Please review and accept if available.','delivered',?)",
       )
         .bind(target, tripId, now)
         .run();

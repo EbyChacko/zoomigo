@@ -1,9 +1,10 @@
 import { env } from 'cloudflare:workers';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
 
-const tripSelect = `SELECT t.id, t.service_date AS serviceDate, t.pickup_time AS time, t.return_time AS returnTime, t.direction, t.pickup_address AS address, t.pickup_eircode AS eircode, t.status, t.total_price AS total, s.name AS school, p.full_name AS parent,
+const tripSelect = `SELECT t.id, t.service_date AS serviceDate, t.pickup_time AS time, t.return_time AS returnTime, t.direction, t.pickup_address AS address, t.pickup_eircode AS eircode, t.status, t.total_price AS total, s.name AS school, s.address AS schoolAddress, s.eircode AS schoolEircode, p.full_name AS parent,
 COALESCE((SELECT SUM(amount) FROM payments WHERE trip_id=t.id),0) AS paid,
 GROUP_CONCAT(DISTINCT c.first_name) AS childNames,
+GROUP_CONCAT(DISTINCT c.id) AS childIds,
 MAX(CASE WHEN l.direction='school' THEN l.assigned_driver_id END) AS schoolDriverId,
 MAX(CASE WHEN l.direction='home' THEN l.assigned_driver_id END) AS homeDriverId,
 MAX(CASE WHEN l.direction='school' THEN ds.full_name END) AS schoolDriver,
@@ -30,8 +31,10 @@ export async function GET() {
         : await env.DB.prepare(query).bind(user.id).all();
     return Response.json(
       result.results.map((row: Record<string, unknown>) => {
-        const schoolStatus = String(row.schoolStatus ?? '');
-        const homeStatus = String(row.homeStatus ?? '');
+        const schoolStatus =
+          typeof row.schoolStatus === 'string' ? row.schoolStatus : '';
+        const homeStatus =
+          typeof row.homeStatus === 'string' ? row.homeStatus : '';
         const legStatuses = [schoolStatus, homeStatus].filter(Boolean);
         const aggregateStatus =
           legStatuses.length &&
@@ -49,15 +52,27 @@ export async function GET() {
           .join(' / ');
         return {
           ...row,
+          schoolMine:
+            user.role !== 'driver' || Number(row.schoolDriverId) === user.id,
+          homeMine:
+            user.role !== 'driver' || Number(row.homeDriverId) === user.id,
           status: aggregateStatus,
           driver: driverLabel || 'Awaiting driver',
-          children: String(row.childNames ?? '')
+          children: (typeof row.childNames === 'string' ? row.childNames : '')
             .split(',')
             .filter(Boolean),
+          childIds: (typeof row.childIds === 'string' ? row.childIds : '')
+            .split(',')
+            .filter(Boolean)
+            .map(Number),
           shortDate: new Intl.DateTimeFormat('en-IE', {
             day: 'numeric',
             month: 'short',
-          }).format(new Date(`${row.serviceDate}T12:00:00`)),
+          }).format(
+            new Date(
+              `${typeof row.serviceDate === 'string' ? row.serviceDate : ''}T12:00:00`,
+            ),
+          ),
           date: row.serviceDate,
         };
       }),
@@ -84,34 +99,81 @@ export async function POST(request: Request) {
       homeDriverId?: number;
     };
     const ownerId = parent.role === 'admin' ? Number(body.parentId) : parent.id;
-    const schoolId = Number(body.schoolId),
-      childIds = (body.childIds ?? []).map(Number),
+    const childIds = (body.childIds ?? []).map(Number).filter(Boolean),
       direction = body.direction ?? '',
       serviceDate = body.serviceDate ?? '';
     if (
       !ownerId ||
-      !schoolId ||
-      !childIds.length ||
+      childIds.length !== 1 ||
       !['school', 'home', 'both'].includes(direction) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(serviceDate) ||
-      !body.pickupTime ||
-      !body.pickupAddress ||
-      !body.pickupEircode
+      (direction !== 'home' && !body.pickupTime) ||
+      (direction !== 'school' && !body.returnTime) ||
+      (direction !== 'home' && !Number(body.schoolDriverId)) ||
+      (direction !== 'school' && !Number(body.homeDriverId))
     )
       return Response.json(
-        { error: 'Complete all required trip details.' },
+        { error: 'Choose one child and complete each trip leg.' },
         { status: 400 },
       );
-    if (parent.role !== 'admin') {
-      const ownedChildren = await env.DB.prepare(
-        `SELECT COUNT(*) AS count FROM children WHERE parent_id=? AND id IN (${childIds.map(() => '?').join(',')})`,
+    const child = await env.DB.prepare(
+      `SELECT c.id, c.parent_id AS parentId, c.school_id AS schoolId,
+       COALESCE(c.home_address, p.address) AS homeAddress,
+       COALESCE(c.home_eircode, p.eircode) AS homeEircode,
+       COALESCE(c.school_address, s.address) AS schoolAddress,
+       COALESCE(c.school_eircode, s.eircode) AS schoolEircode
+       FROM children c JOIN users p ON p.id=c.parent_id JOIN schools s ON s.id=c.school_id
+       WHERE c.id=? AND c.active=1`,
+    )
+      .bind(childIds[0])
+      .first<{
+        id: number;
+        parentId: number;
+        schoolId: number;
+        homeAddress: string;
+        homeEircode: string;
+        schoolAddress: string;
+        schoolEircode: string;
+      }>();
+    if (!child || child.parentId !== ownerId)
+      return Response.json(
+        { error: 'Choose a child from this parent account.' },
+        { status: 403 },
+      );
+    const schoolId = child.schoolId;
+    const requestedLegs =
+      direction === 'both' ? ['school', 'home'] : [direction];
+    const duplicate = await env.DB.prepare(
+      `SELECT tl.direction FROM trip_children tc
+       JOIN trips t ON t.id=tc.trip_id
+       JOIN trip_legs tl ON tl.trip_id=t.id
+       WHERE tc.child_id=? AND t.service_date=? AND t.status NOT IN ('declined','closed')
+       AND tl.status != 'declined' AND tl.direction IN (${requestedLegs.map(() => '?').join(',')})
+       LIMIT 1`,
+    )
+      .bind(child.id, serviceDate, ...requestedLegs)
+      .first<{ direction: string }>();
+    if (duplicate)
+      return Response.json(
+        {
+          error: `This child already has a ${duplicate.direction === 'school' ? 'to-school' : 'to-home'} trip on that date.`,
+        },
+        { status: 409 },
+      );
+
+    const driverIds = [body.schoolDriverId, body.homeDriverId]
+      .map(Number)
+      .filter(Boolean);
+    if (driverIds.length) {
+      const drivers = await env.DB.prepare(
+        `SELECT COUNT(*) AS count FROM users WHERE id IN (${driverIds.map(() => '?').join(',')}) AND role='driver' AND active=1 AND approval_status='approved'`,
       )
-        .bind(ownerId, ...childIds)
+        .bind(...driverIds)
         .first<{ count: number }>();
-      if (Number(ownedChildren?.count ?? 0) !== childIds.length)
+      if (Number(drivers?.count ?? 0) !== new Set(driverIds).size)
         return Response.json(
-          { error: 'Choose children from your own account.' },
-          { status: 403 },
+          { error: 'Choose an available approved driver.' },
+          { status: 400 },
         );
     }
     const pricing = await env.DB.prepare(
@@ -125,7 +187,7 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     const now = Date.now(),
-      total = pricing.price * childIds.length * (direction === 'both' ? 2 : 1),
+      total = pricing.price * requestedLegs.length,
       closesAt =
         new Date(
           `${serviceDate}T${body.returnTime || body.pickupTime}:00+01:00`,
@@ -138,12 +200,12 @@ export async function POST(request: Request) {
         ownerId,
         schoolId,
         serviceDate,
-        body.pickupTime,
+        body.pickupTime || body.returnTime,
         body.returnTime || null,
         direction,
-        body.pickupAddress.trim(),
-        body.pickupEircode.trim().toUpperCase(),
-        childIds.length,
+        child.homeAddress,
+        child.homeEircode,
+        1,
         pricing.price,
         total,
         body.schoolDriverId || body.homeDriverId || null,
@@ -153,32 +215,87 @@ export async function POST(request: Request) {
       )
       .first<{ id: number }>();
     if (!trip) throw new Error('Trip insert failed');
-    const statements = childIds.map((id) =>
+    const statements = [
       env.DB.prepare(
         'INSERT INTO trip_children (trip_id,child_id) VALUES (?,?)',
-      ).bind(trip.id, id),
-    );
+      ).bind(trip.id, child.id),
+    ];
     if (direction !== 'home')
       statements.push(
         env.DB.prepare(
-          "INSERT INTO trip_legs (trip_id,direction,pickup_time,assigned_driver_id,status,updated_at) VALUES (?,'school',?,?,'awaiting',?)",
-        ).bind(trip.id, body.pickupTime, body.schoolDriverId || null, now),
+          "INSERT INTO trip_legs (trip_id,direction,pickup_time,pickup_address,pickup_eircode,destination_address,destination_eircode,assigned_driver_id,status,updated_at) VALUES (?,'school',?,?,?,?,?,?,'awaiting',?)",
+        ).bind(
+          trip.id,
+          body.pickupTime,
+          child.homeAddress,
+          child.homeEircode,
+          child.schoolAddress,
+          child.schoolEircode,
+          body.schoolDriverId || null,
+          now,
+        ),
+        env.DB.prepare(
+          `INSERT INTO fees (trip_id,trip_leg_id,parent_id,child_id,driver_id,service_date,direction,amount,status,created_at,updated_at)
+           SELECT ?,id,?,?,?,?,? ,?,'awaiting_approval',?,? FROM trip_legs WHERE trip_id=? AND direction='school'`,
+        ).bind(
+          trip.id,
+          ownerId,
+          child.id,
+          body.schoolDriverId || null,
+          serviceDate,
+          'school',
+          pricing.price,
+          now,
+          now,
+          trip.id,
+        ),
       );
     if (direction !== 'school')
       statements.push(
         env.DB.prepare(
-          "INSERT INTO trip_legs (trip_id,direction,pickup_time,assigned_driver_id,status,updated_at) VALUES (?,'home',?,?,'awaiting',?)",
+          "INSERT INTO trip_legs (trip_id,direction,pickup_time,pickup_address,pickup_eircode,destination_address,destination_eircode,assigned_driver_id,status,updated_at) VALUES (?,'home',?,?,?,?,?,?,'awaiting',?)",
         ).bind(
           trip.id,
-          body.returnTime || body.pickupTime,
-          body.homeDriverId || body.schoolDriverId || null,
+          body.returnTime,
+          child.schoolAddress,
+          child.schoolEircode,
+          child.homeAddress,
+          child.homeEircode,
+          body.homeDriverId || null,
           now,
+        ),
+        env.DB.prepare(
+          `INSERT INTO fees (trip_id,trip_leg_id,parent_id,child_id,driver_id,service_date,direction,amount,status,created_at,updated_at)
+           SELECT ?,id,?,?,?,?,? ,?,'awaiting_approval',?,? FROM trip_legs WHERE trip_id=? AND direction='home'`,
+        ).bind(
+          trip.id,
+          ownerId,
+          child.id,
+          body.homeDriverId || null,
+          serviceDate,
+          'home',
+          pricing.price,
+          now,
+          now,
+          trip.id,
         ),
       );
     await env.DB.batch(statements);
     await notifyAssignedDrivers(trip.id, [
-      body.schoolDriverId,
-      body.homeDriverId,
+      direction !== 'home'
+        ? {
+            driverId: body.schoolDriverId,
+            direction: 'school',
+            pickupTime: body.pickupTime,
+          }
+        : null,
+      direction !== 'school'
+        ? {
+            driverId: body.homeDriverId,
+            direction: 'home',
+            pickupTime: body.returnTime,
+          }
+        : null,
     ]);
     return Response.json(
       { id: trip.id, total, status: 'awaiting' },
@@ -191,16 +308,31 @@ export async function POST(request: Request) {
 
 async function notifyAssignedDrivers(
   tripId: number,
-  ids: (number | undefined)[],
+  legs: ({
+    driverId?: number;
+    direction: string;
+    pickupTime?: string;
+  } | null)[],
 ) {
-  const now = Date.now(),
-    unique = [...new Set(ids.filter(Boolean).map(Number))];
-  if (unique.length)
+  const now = Date.now();
+  const assigned = legs.filter(
+    (
+      leg,
+    ): leg is { driverId: number; direction: string; pickupTime?: string } =>
+      Boolean(leg?.driverId),
+  );
+  if (assigned.length)
     await env.DB.batch(
-      unique.map((id) =>
+      assigned.map((leg) =>
         env.DB.prepare(
-          "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Trip approval needed','A new or updated school trip is waiting for your approval.','delivered',?)",
-        ).bind(id, tripId, now),
+          "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app',?,?,'delivered',?)",
+        ).bind(
+          leg.driverId,
+          tripId,
+          `${leg.direction === 'school' ? 'To-school' : 'To-home'} trip approval needed`,
+          `A ${leg.direction === 'school' ? 'home to school' : 'school to home'} trip at ${leg.pickupTime} is waiting for your approval.`,
+          now,
+        ),
       ),
     );
 }

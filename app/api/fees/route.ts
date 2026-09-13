@@ -1,0 +1,140 @@
+import { env } from 'cloudflare:workers';
+import { jsonError, requireAppUser } from '@/lib/server-auth';
+
+const feeSelect = `SELECT f.id, f.trip_id AS tripId, f.trip_leg_id AS tripLegId,
+f.parent_id AS parentId, f.child_id AS childId, f.driver_id AS driverId,
+f.service_date AS serviceDate, f.direction, f.amount, f.status,
+f.approved_at AS approvedAt, p.full_name AS parentName,
+COALESCE(NULLIF(c.full_name,''),TRIM(c.first_name || ' ' || c.last_name)) AS childName,
+d.full_name AS driverName, s.name AS schoolName, tl.pickup_time AS pickupTime,
+COALESCE((SELECT SUM(py.amount) FROM payments py WHERE py.fee_id=f.id),0) AS paid
+FROM fees f
+JOIN users p ON p.id=f.parent_id
+JOIN children c ON c.id=f.child_id
+LEFT JOIN users d ON d.id=f.driver_id
+JOIN trips t ON t.id=f.trip_id
+JOIN schools s ON s.id=t.school_id
+JOIN trip_legs tl ON tl.id=f.trip_leg_id`;
+
+export async function GET(request: Request) {
+  try {
+    const actor = await requireAppUser();
+    const view = new URL(request.url).searchParams.get('view');
+    let predicate = '1=1';
+    let bindings: number[] = [];
+    if (actor.role === 'parent' || view === 'parent') {
+      predicate = 'f.parent_id=?';
+      bindings = [actor.id];
+    } else if (actor.role === 'driver') {
+      predicate = 'f.driver_id=?';
+      bindings = [actor.id];
+    }
+    const feeStatement = env.DB.prepare(
+      `${feeSelect} WHERE ${predicate} ORDER BY f.service_date DESC, tl.pickup_time DESC`,
+    );
+    const fees = bindings.length
+      ? await feeStatement.bind(...bindings).all<Record<string, unknown>>()
+      : await feeStatement.all<Record<string, unknown>>();
+    const paymentPredicate =
+      predicate === '1=1'
+        ? '1=1'
+        : predicate === 'f.parent_id=?'
+          ? 'py.parent_id=?'
+          : 'py.received_by_driver_id=?';
+    const paymentStatement = env.DB.prepare(
+      `SELECT py.id, py.fee_id AS feeId, py.trip_id AS tripId, py.amount,
+       py.received_at AS receivedAt, py.note, p.full_name AS parentName,
+       d.full_name AS driverName,
+       COALESCE(NULLIF(c.full_name,''),TRIM(c.first_name || ' ' || c.last_name)) AS childName,
+       f.service_date AS serviceDate, f.direction
+       FROM payments py JOIN users p ON p.id=py.parent_id
+       JOIN users d ON d.id=py.received_by_driver_id
+       LEFT JOIN fees f ON f.id=py.fee_id
+       LEFT JOIN children c ON c.id=COALESCE(py.child_id,f.child_id)
+       WHERE ${paymentPredicate} ORDER BY py.received_at DESC`,
+    );
+    const payments = bindings.length
+      ? await paymentStatement.bind(...bindings).all()
+      : await paymentStatement.all();
+    return Response.json({
+      fees: fees.results.map((fee) => ({
+        ...fee,
+        balance: Math.max(0, Number(fee.amount) - Number(fee.paid)),
+      })),
+      payments: payments.results,
+    });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const actor = await requireAppUser(['driver', 'admin']);
+    const body = (await request.json()) as {
+      feeId?: number;
+      amount?: number;
+      note?: string;
+    };
+    const feeId = Number(body.feeId);
+    const predicate =
+      actor.role === 'admin' ? 'f.id=?' : 'f.id=? AND f.driver_id=?';
+    const fee = await env.DB.prepare(
+      `SELECT f.id, f.trip_id AS tripId, f.parent_id AS parentId,
+       f.child_id AS childId, f.amount,
+       COALESCE((SELECT SUM(amount) FROM payments WHERE fee_id=f.id),0) AS paid
+       FROM fees f WHERE ${predicate} AND f.status IN ('due','part_paid')`,
+    )
+      .bind(...(actor.role === 'admin' ? [feeId] : [feeId, actor.id]))
+      .first<{
+        id: number;
+        tripId: number;
+        parentId: number;
+        childId: number;
+        amount: number;
+        paid: number;
+      }>();
+    const amount = Number(body.amount);
+    if (!fee || !amount || amount <= 0 || amount > fee.amount - fee.paid)
+      return Response.json(
+        { error: 'Enter an amount no greater than the remaining balance.' },
+        { status: 400 },
+      );
+    const now = Date.now();
+    const nextPaid = Number(fee.paid) + amount;
+    const nextStatus = nextPaid >= Number(fee.amount) ? 'paid' : 'part_paid';
+    await env.DB.batch([
+      env.DB.prepare(
+        'INSERT INTO payments (trip_id,fee_id,child_id,parent_id,received_by_driver_id,amount,received_at,note) VALUES (?,?,?,?,?,?,?,?)',
+      ).bind(
+        fee.tripId,
+        fee.id,
+        fee.childId,
+        fee.parentId,
+        actor.id,
+        amount,
+        now,
+        body.note?.trim() || null,
+      ),
+      env.DB.prepare('UPDATE fees SET status=?,updated_at=? WHERE id=?').bind(
+        nextStatus,
+        now,
+        fee.id,
+      ),
+      env.DB.prepare(
+        "INSERT INTO audit_events (actor_user_id,entity_type,entity_id,action,details_json,created_at) VALUES (?,'fee',?,'payment_received',?,?)",
+      ).bind(actor.id, fee.id, JSON.stringify({ amount }), now),
+      env.DB.prepare(
+        "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Payment received',?,'delivered',?)",
+      ).bind(
+        fee.parentId,
+        fee.tripId,
+        `${amount.toFixed(2)} EUR was recorded against your child’s trip.`,
+        now,
+      ),
+    ]);
+    return Response.json({ paid: nextPaid, balance: fee.amount - nextPaid });
+  } catch (error) {
+    return jsonError(error);
+  }
+}

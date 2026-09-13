@@ -15,6 +15,20 @@
       "when": 1789100012834,
       "tag": "0001_harsh_magma",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1789100280000,
+      "tag": "0002_verified_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1789253027000,
+      "tag": "0003_child_profiles_fee_ledger",
+      "breakpoints": true
     }
   ]
 }

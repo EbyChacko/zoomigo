@@ -61,13 +61,61 @@ type Session = {
 type Catalog = {
   schools: { id: number; name: string }[];
   drivers: { id: number; fullName: string }[];
-  children: {
-    id: number;
-    firstName: string;
-    schoolId: number;
-    parentId?: number;
-  }[];
+  children: ChildProfile[];
 };
+
+type ChildProfile = {
+  id: number;
+  parentId?: number;
+  schoolId: number;
+  fullName: string;
+  nickname?: string | null;
+  gender?: 'male' | 'female' | null;
+  age?: number | null;
+  className?: string | null;
+  schoolName: string;
+  schoolAddress: string;
+  schoolEircode: string;
+  schoolOpensAt: string;
+  schoolClosesAt: string;
+  homeAddress: string;
+  homeEircode: string;
+  photoUrl?: string | null;
+};
+
+type FeeRecord = {
+  id: number;
+  tripId: number;
+  parentId: number;
+  childId: number;
+  driverId?: number | null;
+  serviceDate: string;
+  direction: 'school' | 'home';
+  amount: number;
+  paid: number;
+  balance: number;
+  status: 'awaiting_approval' | 'due' | 'part_paid' | 'paid' | 'void';
+  parentName: string;
+  childName: string;
+  driverName?: string | null;
+  schoolName: string;
+  pickupTime: string;
+};
+
+type PaymentRecord = {
+  id: number;
+  feeId: number;
+  amount: number;
+  receivedAt: number;
+  note?: string | null;
+  parentName: string;
+  driverName: string;
+  childName: string;
+  serviceDate: string;
+  direction: 'school' | 'home';
+};
+
+type FeeData = { fees: FeeRecord[]; payments: PaymentRecord[] };
 
 type Trip = {
   id: number;
@@ -90,6 +138,13 @@ type Trip = {
   homeDriverId?: number;
   schoolDriver?: string;
   homeDriver?: string;
+  childIds: number[];
+  schoolAddress?: string;
+  schoolEircode?: string;
+  schoolStatus?: string;
+  homeStatus?: string;
+  schoolMine?: boolean;
+  homeMine?: boolean;
 };
 
 const directionStyle = {
@@ -137,6 +192,14 @@ export default function HomePage() {
     drivers: [],
     children: [],
   });
+  const [driverFees, setDriverFees] = useState<FeeData>({
+    fees: [],
+    payments: [],
+  });
+  const [parentFees, setParentFees] = useState<FeeData>({
+    fees: [],
+    payments: [],
+  });
   const [price, setPrice] = useState(5);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [unread, setUnread] = useState(3);
@@ -149,13 +212,25 @@ export default function HomePage() {
     const nextSession = (await profile.json()) as Session;
     setSession(nextSession);
     if (profile.ok && nextSession.status === 'approved') {
-      const [tripResponse, catalogResponse] = await Promise.all([
-        fetch('/api/trips'),
-        fetch('/api/catalog'),
-      ]);
+      const [tripResponse, catalogResponse, feeResponse, parentFeeResponse] =
+        await Promise.all([
+          fetch('/api/trips'),
+          fetch('/api/catalog'),
+          fetch('/api/fees'),
+          nextSession.role === 'driver'
+            ? fetch('/api/fees?view=parent')
+            : Promise.resolve(null),
+        ]);
       if (tripResponse.ok) setTrips((await tripResponse.json()) as Trip[]);
       if (catalogResponse.ok)
         setCatalog((await catalogResponse.json()) as Catalog);
+      if (feeResponse.ok) {
+        const data = (await feeResponse.json()) as FeeData;
+        setDriverFees(data);
+        if (nextSession.role !== 'driver') setParentFees(data);
+      }
+      if (parentFeeResponse?.ok)
+        setParentFees((await parentFeeResponse.json()) as FeeData);
     }
   };
 
@@ -172,16 +247,11 @@ export default function HomePage() {
     id: number,
     patch: Partial<Trip>,
     message: string,
+    legDirection?: 'school' | 'home',
   ) => {
     const trip = trips.find((item) => item.id === id);
     if (!trip) return;
-    if (patch.paid !== undefined && patch.paid > trip.paid) {
-      await fetch('/api/payments', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ tripId: id, amount: patch.paid - trip.paid }),
-      });
-    } else {
+    {
       const action =
         patch.status === 'accepted'
           ? 'accept'
@@ -191,8 +261,11 @@ export default function HomePage() {
       const targetDriverId = catalog.drivers.find(
         (driver) => driver.fullName === patch.driver,
       )?.id;
-      const legs =
-        trip.direction === 'both' ? ['school', 'home'] : [trip.direction];
+      const legs = legDirection
+        ? [legDirection]
+        : trip.direction === 'both'
+          ? ['school', 'home']
+          : [trip.direction];
       await Promise.all(
         legs.map((legDirection) =>
           fetch(`/api/trips/${id}`, {
@@ -211,17 +284,16 @@ export default function HomePage() {
     const schoolId =
       catalog.schools.find((item) => item.name === trip.school)?.id ??
       catalog.schools[0]?.id;
-    const selectedChildren = catalog.children.slice(0, trip.children.length);
-    const parentId =
-      role === 'admin'
-        ? (selectedChildren[0]?.parentId ?? catalog.children[0]?.parentId)
-        : undefined;
+    const selectedChild = catalog.children.find(
+      (child) => child.id === trip.childIds[0],
+    );
+    const parentId = role === 'admin' ? selectedChild?.parentId : undefined;
     const payload = {
       ...trip,
       parentId,
       serviceDate: trip.serviceDate,
       schoolId,
-      childIds: selectedChildren.map((child) => child.id),
+      childIds: trip.childIds,
       pickupAddress: trip.address,
       pickupEircode: trip.eircode,
       pickupTime: trip.time,
@@ -287,7 +359,30 @@ export default function HomePage() {
               onSaved={loadApp}
               notify={notify}
             />
-          ) : role === 'parent' || activeSection === 'parent-booking' ? (
+          ) : activeSection === 'parent-children' ? (
+            <ChildrenDashboard
+              children={catalog.children}
+              session={session}
+              onSaved={loadApp}
+              notify={notify}
+            />
+          ) : activeSection === 'parent-payments' ? (
+            <FeesDashboard
+              data={parentFees}
+              mode="parent"
+              onSaved={loadApp}
+              notify={notify}
+            />
+          ) : activeSection === 'driver-payments' ||
+            activeSection === 'admin-payments' ? (
+            <FeesDashboard
+              data={driverFees}
+              mode={role === 'admin' ? 'admin' : 'driver'}
+              onSaved={loadApp}
+              notify={notify}
+            />
+          ) : activeSection === 'parent-booking' ||
+            (activeSection === 'dashboard' && role === 'parent') ? (
             <ParentDashboard
               trips={trips}
               price={price}
@@ -295,10 +390,12 @@ export default function HomePage() {
               catalog={catalog}
               onBook={saveBooking}
             />
-          ) : role === 'driver' || activeSection === 'driver-trips' ? (
+          ) : activeSection === 'driver-trips' ||
+            (activeSection === 'dashboard' && role === 'driver') ? (
             <DriverDashboard
               trips={trips}
               driverName={session.fullName ?? 'driver'}
+              drivers={catalog.drivers}
               updateTrip={updateTrip}
             />
           ) : (
@@ -403,10 +500,7 @@ function AuthScreen() {
             target="_top"
             className="mt-6"
             onSubmit={() =>
-              window.localStorage.setItem(
-                'zoomigo-signup-role',
-                signupRole,
-              )
+              window.localStorage.setItem('zoomigo-signup-role', signupRole)
             }
           >
             <input type="hidden" name="return_to" value="/" />
@@ -920,6 +1014,7 @@ function Sidebar({
         title: 'Parent role',
         items: [
           ['Booking', 'parent-booking', Home],
+          ['Kids details', 'parent-children', UserRoundPlus],
           ['Fees & payments', 'parent-payments', CreditCard],
           ['Personal account', 'account', Settings],
         ],
@@ -937,6 +1032,7 @@ function Sidebar({
         title: 'Parent role',
         items: [
           ['Booking', 'parent-booking', Home],
+          ['Kids details', 'parent-children', UserRoundPlus],
           ['Fees & payments', 'parent-payments', CreditCard],
         ],
       },
@@ -964,6 +1060,7 @@ function Sidebar({
         title: 'Parent role',
         items: [
           ['Booking', 'parent-booking', Home],
+          ['Kids details', 'parent-children', UserRoundPlus],
           ['Fees & payments', 'parent-payments', CreditCard],
         ],
       },
@@ -1107,6 +1204,466 @@ function TomorrowCard({
   );
 }
 
+function ChildrenDashboard({
+  children,
+  session,
+  onSaved,
+  notify,
+}: {
+  children: ChildProfile[];
+  session: Session;
+  onSaved: () => Promise<void>;
+  notify: (message: string) => void;
+}) {
+  const [showForm, setShowForm] = useState(children.length === 0);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (
+    event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
+  ) => {
+    event.preventDefault();
+    setSaving(true);
+    const form = event.currentTarget;
+    const response = await fetch('/api/children', {
+      method: 'POST',
+      body: new FormData(form),
+    });
+    setSaving(false);
+    if (!response.ok) {
+      notify(
+        ((await response.json()) as { error?: string }).error ??
+          'Could not save this child.',
+      );
+      return;
+    }
+    form.reset();
+    setShowForm(false);
+    await onSaved();
+    notify('Child profile added. It is ready to use for bookings.');
+  };
+
+  return (
+    <>
+      <PageTitle
+        eyebrow="Parent role"
+        title="Kids details"
+        subtitle="Save each child’s school and travel details once, then select them when booking."
+        side={
+          session.role !== 'admin' ? (
+            <button
+              type="button"
+              className="action-btn bg-[#FF6B2C] text-white"
+              onClick={() => setShowForm((value) => !value)}
+            >
+              <Plus className="size-4" />{' '}
+              {showForm ? 'Close form' : 'Add a child'}
+            </button>
+          ) : undefined
+        }
+      />
+      {showForm && session.role !== 'admin' && (
+        <Card className="mb-5">
+          <CardHeading
+            title="New child profile"
+            subtitle="Fields marked with * are required. Photos can be JPG, PNG or WebP up to 4 MB."
+          />
+          <form
+            onSubmit={submit}
+            className="mt-4 grid gap-3 md:grid-cols-2"
+            encType="multipart/form-data"
+          >
+            <Field label="Full name *">
+              <input
+                name="fullName"
+                required
+                className="form-control"
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="Nickname (optional)">
+              <input
+                name="nickname"
+                className="form-control"
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="Gender *">
+              <select
+                name="gender"
+                required
+                defaultValue=""
+                className="form-control"
+              >
+                <option value="" disabled>
+                  Select
+                </option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </Field>
+            <Field label="Age *">
+              <input
+                name="age"
+                required
+                type="number"
+                min="2"
+                max="19"
+                className="form-control"
+              />
+            </Field>
+            <Field label="Class *">
+              <input
+                name="className"
+                required
+                placeholder="e.g. 3rd Class"
+                className="form-control"
+              />
+            </Field>
+            <Field label="Child photo">
+              <input
+                name="photo"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="form-control file:mr-3 file:rounded-lg file:border-0 file:bg-[#FFE66D] file:px-3 file:py-1 file:font-bold"
+              />
+            </Field>
+            <div className="md:col-span-2 mt-1 border-t border-border pt-3">
+              <p className="font-heading text-lg font-bold">School details</p>
+            </div>
+            <Field label="School name *">
+              <input name="schoolName" required className="form-control" />
+            </Field>
+            <Field label="School Eircode *">
+              <input
+                name="schoolEircode"
+                required
+                className="form-control uppercase"
+              />
+            </Field>
+            <div className="md:col-span-2">
+              <Field label="School address *">
+                <input name="schoolAddress" required className="form-control" />
+              </Field>
+            </div>
+            <Field label="School opening time *">
+              <input
+                name="schoolOpensAt"
+                required
+                type="time"
+                className="form-control"
+              />
+            </Field>
+            <Field label="School closing time *">
+              <input
+                name="schoolClosesAt"
+                required
+                type="time"
+                className="form-control"
+              />
+            </Field>
+            <div className="md:col-span-2 mt-1 border-t border-border pt-3">
+              <p className="font-heading text-lg font-bold">Home details</p>
+            </div>
+            <Field label="Home address *">
+              <input
+                name="homeAddress"
+                required
+                defaultValue={session.address ?? ''}
+                className="form-control"
+              />
+            </Field>
+            <Field label="Home Eircode *">
+              <input
+                name="homeEircode"
+                required
+                defaultValue={session.eircode ?? ''}
+                className="form-control uppercase"
+              />
+            </Field>
+            <div className="md:col-span-2">
+              <PrimaryButton onClick={() => undefined} disabled={saving}>
+                {saving ? 'Saving child…' : 'Save child profile'}
+              </PrimaryButton>
+            </div>
+          </form>
+        </Card>
+      )}
+      {session.role === 'admin' && (
+        <p className="mb-4 rounded-xl border border-[#6C4BD3]/25 bg-[#6C4BD3]/10 p-3 text-sm font-bold text-[#202A44]">
+          Admin view: all child records are shown. Parent-owned records are
+          created from the relevant parent or driver account.
+        </p>
+      )}
+      {children.length ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {children.map((child) => (
+            <article
+              key={child.id}
+              className="overflow-hidden rounded-2xl border border-white/80 bg-white/82 shadow-[0_10px_28px_rgba(32,42,68,.09)] backdrop-blur-xl"
+            >
+              <div className="flex items-center gap-4 bg-[#202A44] p-4 text-white">
+                <div className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#FFE66D] text-2xl font-black text-[#202A44]">
+                  {child.photoUrl ? (
+                    <Image
+                      src={child.photoUrl}
+                      alt={`${child.fullName} profile`}
+                      fill
+                      sizes="80px"
+                      className="object-cover"
+                      unoptimized
+                    />
+                  ) : (
+                    child.fullName.slice(0, 1)
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black uppercase tracking-[.18em] text-[#19C3C8]">
+                    Zoomigo student
+                  </p>
+                  <h2 className="truncate font-heading text-xl font-bold">
+                    {child.fullName}
+                  </h2>
+                  <p className="text-sm text-white/70">
+                    {child.nickname ? `“${child.nickname}” · ` : ''}
+                    {child.className}
+                  </p>
+                  <p className="mt-1 text-xs font-bold capitalize text-[#FFE66D]">
+                    {child.gender} · {child.age} years
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-3 p-4 text-sm sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-black uppercase text-[#FF6B2C]">
+                    School
+                  </p>
+                  <p className="mt-1 font-bold">{child.schoolName}</p>
+                  <p className="text-muted-foreground">
+                    {child.schoolAddress}, {child.schoolEircode}
+                  </p>
+                  <p className="mt-1 text-xs">
+                    {child.schoolOpensAt}–{child.schoolClosesAt}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-black uppercase text-[#19C3C8]">
+                    Home
+                  </p>
+                  <p className="mt-1 font-bold">{child.homeAddress}</p>
+                  <p className="text-muted-foreground">{child.homeEircode}</p>
+                  <p className="mt-3 text-xs font-bold text-[#6C4BD3]">
+                    Student ID ZM-{String(child.id).padStart(5, '0')}
+                  </p>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : !showForm ? (
+        <Card>
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            No kids have been added yet.
+          </p>
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+function FeesDashboard({
+  data,
+  mode,
+  onSaved,
+  notify,
+}: {
+  data: FeeData;
+  mode: 'parent' | 'driver' | 'admin';
+  onSaved: () => Promise<void>;
+  notify: (message: string) => void;
+}) {
+  const [amounts, setAmounts] = useState<Record<number, string>>({});
+  const total = data.fees
+    .filter((fee) => fee.status !== 'void')
+    .reduce((sum, fee) => sum + Number(fee.amount), 0);
+  const paid = data.fees.reduce((sum, fee) => sum + Number(fee.paid), 0);
+  const pending = data.fees.reduce((sum, fee) => sum + Number(fee.balance), 0);
+
+  const recordPayment = async (fee: FeeRecord) => {
+    const amount = Number(amounts[fee.id] || fee.balance);
+    const response = await fetch('/api/fees', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ feeId: fee.id, amount }),
+    });
+    if (!response.ok)
+      return notify(
+        ((await response.json()) as { error?: string }).error ??
+          'Could not record payment.',
+      );
+    setAmounts((current) => ({ ...current, [fee.id]: '' }));
+    await onSaved();
+    notify(`${euro.format(amount)} recorded as received.`);
+  };
+
+  return (
+    <>
+      <PageTitle
+        eyebrow={`${mode === 'parent' ? 'Parent' : mode === 'driver' ? 'Driver' : 'Admin'} role`}
+        title="Fees & payments"
+        subtitle={
+          mode === 'parent'
+            ? 'See every approved trip fee, payment and remaining balance.'
+            : 'Track exactly what each parent owes and record money when it is received.'
+        }
+      />
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        <Stat
+          label="Approved fees"
+          value={euro.format(total)}
+          icon={CircleEuro}
+          tone="yellow"
+        />
+        <Stat
+          label="Received"
+          value={euro.format(paid)}
+          icon={CheckCircle2}
+          tone="green"
+        />
+        <Stat
+          label="Pending"
+          value={euro.format(pending)}
+          icon={WalletCards}
+          tone="orange"
+        />
+      </div>
+      <Card>
+        <CardHeading
+          title={mode === 'parent' ? 'My trip fees' : 'Parent balances'}
+          subtitle="One fee is created for each driver-approved trip direction."
+          badge={`${data.fees.length} records`}
+        />
+        <div className="mt-4 space-y-3">
+          {data.fees.length ? (
+            data.fees.map((fee) => (
+              <div
+                key={fee.id}
+                className="rounded-2xl border border-[#e8dfc9] bg-white/70 p-3"
+              >
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong>{fee.childName}</strong>
+                      <DirectionBadge direction={fee.direction} />
+                      <span className="rounded-full bg-muted px-2 py-1 text-xs font-bold capitalize">
+                        {fee.status.replaceAll('_', ' ')}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {fee.serviceDate} · {fee.pickupTime} · {fee.schoolName}
+                    </p>
+                    <p className="mt-1 text-xs font-bold">
+                      {mode !== 'parent' ? `Parent: ${fee.parentName} · ` : ''}
+                      Driver: {fee.driverName || 'Awaiting approval'}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3 text-right text-xs">
+                    <div>
+                      <span className="text-muted-foreground">Fee</span>
+                      <p className="font-black">{euro.format(fee.amount)}</p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Paid</span>
+                      <p className="font-black text-[#2f6d3a]">
+                        {euro.format(fee.paid)}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Due</span>
+                      <p className="font-black text-[#FF6B2C]">
+                        {euro.format(fee.balance)}
+                      </p>
+                    </div>
+                  </div>
+                  {mode !== 'parent' &&
+                    fee.balance > 0 &&
+                    ['due', 'part_paid'].includes(fee.status) && (
+                      <div className="flex gap-2">
+                        <input
+                          aria-label={`Payment received for ${fee.childName}`}
+                          type="number"
+                          min="0.01"
+                          max={fee.balance}
+                          step="0.01"
+                          value={amounts[fee.id] ?? ''}
+                          onChange={(event) =>
+                            setAmounts((current) => ({
+                              ...current,
+                              [fee.id]: event.target.value,
+                            }))
+                          }
+                          placeholder={fee.balance.toFixed(2)}
+                          className="form-control w-24"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => recordPayment(fee)}
+                          className="action-btn bg-[#2f6d3a] text-white"
+                        >
+                          Received
+                        </button>
+                      </div>
+                    )}
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              Approved trip fees will appear here.
+            </p>
+          )}
+        </div>
+      </Card>
+      <Card className="mt-5">
+        <CardHeading
+          title="Payment history"
+          subtitle="A timestamped record shared with the parent and receiving driver."
+        />
+        <div className="mt-4 divide-y divide-border">
+          {data.payments.length ? (
+            data.payments.map((payment) => (
+              <div
+                key={payment.id}
+                className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <p className="text-sm font-black">
+                    {payment.childName} ·{' '}
+                    {directionStyle[payment.direction].short}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {new Intl.DateTimeFormat('en-IE', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }).format(new Date(payment.receivedAt))}{' '}
+                    · received by {payment.driverName}
+                  </p>
+                </div>
+                <strong className="text-[#2f6d3a]">
+                  {euro.format(payment.amount)}
+                </strong>
+              </div>
+            ))
+          ) : (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No payments recorded yet.
+            </p>
+          )}
+        </div>
+      </Card>
+    </>
+  );
+}
+
 function ParentDashboard({
   trips,
   price,
@@ -1120,21 +1677,24 @@ function ParentDashboard({
   catalog: Catalog;
   onBook: (trip: Trip, existingId?: number) => void;
 }) {
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(() =>
-    new Date(),
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(
+    () => new Date(),
+  );
+  const [selectedChildId, setSelectedChildId] = useState<number | undefined>(
+    catalog.children[0]?.id,
   );
   const [direction, setDirection] = useState<Direction>('both');
-  const [children, setChildren] = useState(2);
-  const [school, setSchool] = useState('St. Brigid’s Primary');
-  const [address, setAddress] = useState('14 Willow Park');
-  const [eircode, setEircode] = useState('D06 W2H4');
   const [pickupTime, setPickupTime] = useState('07:45');
   const [returnTime, setReturnTime] = useState('14:35');
   const [schoolDriverId, setSchoolDriverId] = useState<number | undefined>();
   const [homeDriverId, setHomeDriverId] = useState<number | undefined>();
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const total = price * children * (direction === 'both' ? 2 : 1);
+  const effectiveChildId = selectedChildId ?? catalog.children[0]?.id;
+  const selectedChild = catalog.children.find(
+    (child) => child.id === effectiveChildId,
+  );
+  const total = price * (direction === 'both' ? 2 : 1);
   const myTrips = trips;
   const bookingDates = myTrips.reduce(
     (dates, trip) => {
@@ -1157,19 +1717,14 @@ function ParentDashboard({
       unavailable: [] as Date[],
     },
   );
-  const childOptions = catalog.children.length
-    ? catalog.children
-    : [
-        { id: 1, firstName: 'Finn', schoolId: 1 },
-        { id: 2, firstName: 'Niamh', schoolId: 1 },
-      ];
-  const selectedChildNames = childOptions
-    .slice(0, Math.min(children, childOptions.length))
-    .map((child) => child.firstName);
   const serviceDate = selectedDate
     ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
     : '';
-  const existingTrip = myTrips.find((trip) => trip.serviceDate === serviceDate);
+  const existingTrip = myTrips.find(
+    (trip) =>
+      trip.serviceDate === serviceDate &&
+      Boolean(effectiveChildId && trip.childIds.includes(effectiveChildId)),
+  );
   const selectedDateLabel = selectedDate
     ? new Intl.DateTimeFormat('en-IE', {
         weekday: 'long',
@@ -1190,27 +1745,47 @@ function ParentDashboard({
   });
 
   useEffect(() => {
+    if (!selectedChild) return;
+    const [hours, minutes] = selectedChild.schoolOpensAt.split(':').map(Number);
+    const beforeSchool = (hours * 60 + minutes - 30 + 1440) % 1440;
+    setPickupTime(
+      `${String(Math.floor(beforeSchool / 60)).padStart(2, '0')}:${String(beforeSchool % 60).padStart(2, '0')}`,
+    );
+    setReturnTime(selectedChild.schoolClosesAt);
+    setDirty(false);
+  }, [
+    selectedChild?.id,
+    selectedChild?.schoolOpensAt,
+    selectedChild?.schoolClosesAt,
+  ]);
+
+  useEffect(() => {
     if (!existingTrip) {
       setEditing(true);
       setDirty(false);
       return;
     }
     setDirection(existingTrip.direction);
-    setAddress(existingTrip.address);
-    setEircode(existingTrip.eircode);
     setPickupTime(existingTrip.time);
     setReturnTime(existingTrip.returnTime ?? '14:35');
     setSchoolDriverId(existingTrip.schoolDriverId);
     setHomeDriverId(existingTrip.homeDriverId);
-    setChildren(Math.max(existingTrip.children.length, 1));
     setEditing(false);
     setDirty(false);
-  }, [existingTrip?.id, serviceDate]);
+  }, [
+    existingTrip?.id,
+    existingTrip?.direction,
+    existingTrip?.time,
+    existingTrip?.returnTime,
+    existingTrip?.schoolDriverId,
+    existingTrip?.homeDriverId,
+    serviceDate,
+  ]);
 
   const book = () =>
     onBook(
       {
-        id: Date.now(),
+        id: 0,
         date: selectedDate
           ? new Intl.DateTimeFormat('en-IE', { weekday: 'long' }).format(
               selectedDate,
@@ -1225,11 +1800,12 @@ function ParentDashboard({
         time: pickupTime,
         returnTime:
           direction === 'both' || direction === 'home' ? returnTime : undefined,
-        school,
+        school: selectedChild?.schoolName ?? '',
         parent: parentName,
-        children: selectedChildNames,
-        address,
-        eircode,
+        children: selectedChild ? [selectedChild.fullName] : [],
+        childIds: selectedChild ? [selectedChild.id] : [],
+        address: selectedChild?.homeAddress ?? '',
+        eircode: selectedChild?.homeEircode ?? '',
         direction,
         status: 'awaiting',
         driver: 'Awaiting confirmation',
@@ -1237,10 +1813,7 @@ function ParentDashboard({
         paid: 0,
         serviceDate,
         schoolDriverId,
-        homeDriverId:
-          direction === 'both'
-            ? (homeDriverId ?? schoolDriverId)
-            : homeDriverId,
+        homeDriverId,
       },
       existingTrip?.id,
     );
@@ -1251,20 +1824,6 @@ function ParentDashboard({
         eyebrow="Parent dashboard"
         title={`Good afternoon, ${parentName.split(' ')[0] || 'there'}`}
         subtitle="Plan the school week in a few easy taps."
-        side={
-          <select
-            value={school}
-            onChange={(e) => setSchool(e.target.value)}
-            className="h-10 rounded-xl border border-[#eadfbd] bg-white px-3 text-xs font-bold outline-none"
-          >
-            {(catalog.schools.length
-              ? catalog.schools
-              : [{ id: 1, name: 'St. Brigid’s Primary' }]
-            ).map((item) => (
-              <option key={item.id}>{item.name}</option>
-            ))}
-          </select>
-        }
       />
       {tomorrowTrip && (
         <TomorrowCard accountRole="parent" trip={tomorrowTrip} />
@@ -1379,9 +1938,32 @@ function ParentDashboard({
                 {selectedDateLabel}
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                Who’s travelling and where are they going?
+                Select the child first. Their saved route details load
+                automatically.
               </p>
-              <fieldset className="mt-3">
+              <div className="mt-3">
+                <Field label="Child">
+                  <select
+                    value={effectiveChildId ?? ''}
+                    onChange={(event) => {
+                      setSelectedChildId(
+                        Number(event.target.value) || undefined,
+                      );
+                      setEditing(true);
+                      setDirty(true);
+                    }}
+                    className="form-control"
+                  >
+                    <option value="">Select a child</option>
+                    {catalog.children.map((child) => (
+                      <option key={child.id} value={child.id}>
+                        {child.fullName} · {child.schoolName}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <fieldset className="mt-3" disabled={!selectedChild}>
                 <legend className="mb-2 text-sm font-bold">
                   Trip direction
                 </legend>
@@ -1402,67 +1984,40 @@ function ParentDashboard({
                   ))}
                 </div>
               </fieldset>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <Field label="Children">
-                  <select
-                    value={children}
-                    onChange={(e) => {
-                      setChildren(Number(e.target.value));
-                      setDirty(true);
-                    }}
-                    className="form-control"
-                  >
-                    {Array.from({
-                      length: Math.max(childOptions.length, 1),
-                    }).map((_, index) => (
-                      <option key={index + 1} value={index + 1}>
-                        {index + 1} {index === 0 ? 'child' : 'children'}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Pickup time">
-                  <input
-                    type="time"
-                    value={pickupTime}
-                    onChange={(e) => {
-                      setPickupTime(e.target.value);
-                      setDirty(true);
-                    }}
-                    className="form-control"
-                  />
-                </Field>
-              </div>
-              <div className="mt-3 grid gap-2 min-[380px]:grid-cols-[minmax(0,1fr)_132px]">
-                <Field label="Pickup address">
-                  <input
-                    value={address}
-                    onChange={(e) => {
-                      setAddress(e.target.value);
-                      setDirty(true);
-                    }}
-                    className="form-control"
-                  />
-                </Field>
-                <Field label="Eircode">
-                  <input
-                    value={eircode}
-                    onChange={(e) => {
-                      setEircode(e.target.value.toUpperCase());
-                      setDirty(true);
-                    }}
-                    className="form-control"
-                  />
-                </Field>
-              </div>
+              {selectedChild && (
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-xl border border-white/70 bg-white/60 p-3">
+                    <p className="text-xs font-black uppercase tracking-wide text-[#FF6B2C]">
+                      Home
+                    </p>
+                    <p className="mt-1 text-sm font-bold">
+                      {selectedChild.homeAddress}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {selectedChild.homeEircode}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-white/70 bg-white/60 p-3">
+                    <p className="text-xs font-black uppercase tracking-wide text-[#19C3C8]">
+                      School
+                    </p>
+                    <p className="mt-1 text-sm font-bold">
+                      {selectedChild.schoolName}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {selectedChild.schoolAddress} ·{' '}
+                      {selectedChild.schoolEircode}
+                    </p>
+                  </div>
+                </div>
+              )}
               <div className="mt-3 flex items-center justify-between rounded-xl bg-[#fff7d8] p-2.5">
                 <div>
                   <p className="text-sm font-bold text-[#6d5815]">
                     Estimated total
                   </p>
                   <p className="text-xs text-[#7a735f]">
-                    {children} {children === 1 ? 'child' : 'children'} ×{' '}
-                    {direction === 'both' ? 2 : 1}{' '}
+                    1 child × {direction === 'both' ? 2 : 1}{' '}
                     {direction === 'both' ? 'trips' : 'trip'} ×{' '}
                     {euro.format(price)}
                   </p>
@@ -1471,65 +2026,95 @@ function ParentDashboard({
                   {euro.format(total)}
                 </strong>
               </div>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {direction !== 'home' && (
-                  <Field label="To school driver">
-                    <select
-                      className="form-control"
-                      value={schoolDriverId ?? ''}
-                      onChange={(e) => {
-                        const id = Number(e.target.value) || undefined;
-                        setSchoolDriverId(id);
-                        if (!homeDriverId) setHomeDriverId(id);
-                        setDirty(true);
-                      }}
-                    >
-                      <option value="">Choose a driver</option>
-                      {catalog.drivers.map((driver) => (
-                        <option key={driver.id} value={driver.id}>
-                          {driver.fullName}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
+                  <section className="rounded-2xl border-2 border-[#f4cf42] bg-[#fff0b7]/70 p-3">
+                    <p className="mb-2 text-sm font-black text-[#765800]">
+                      Home → School
+                    </p>
+                    <div className="grid gap-2">
+                      <Field label="Pickup time">
+                        <input
+                          type="time"
+                          value={pickupTime}
+                          onChange={(e) => {
+                            setPickupTime(e.target.value);
+                            setDirty(true);
+                          }}
+                          className="form-control"
+                        />
+                      </Field>
+                      <Field label="Driver">
+                        <select
+                          className="form-control"
+                          value={schoolDriverId ?? ''}
+                          onChange={(e) => {
+                            setSchoolDriverId(
+                              Number(e.target.value) || undefined,
+                            );
+                            setDirty(true);
+                          }}
+                        >
+                          <option value="">Choose a driver</option>
+                          {catalog.drivers.map((driver) => (
+                            <option key={driver.id} value={driver.id}>
+                              {driver.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
+                  </section>
                 )}
                 {direction !== 'school' && (
-                  <Field label="To home driver">
-                    <select
-                      className="form-control"
-                      value={homeDriverId ?? schoolDriverId ?? ''}
-                      onChange={(e) => {
-                        setHomeDriverId(Number(e.target.value) || undefined);
-                        setDirty(true);
-                      }}
-                    >
-                      <option value="">Choose a driver</option>
-                      {catalog.drivers.map((driver) => (
-                        <option key={driver.id} value={driver.id}>
-                          {driver.fullName}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
+                  <section className="rounded-2xl border-2 border-[#9ccfe1] bg-[#dff0f8]/70 p-3">
+                    <p className="mb-2 text-sm font-black text-[#246176]">
+                      School → Home
+                    </p>
+                    <div className="grid gap-2">
+                      <Field label="Pickup time">
+                        <input
+                          type="time"
+                          value={returnTime}
+                          onChange={(e) => {
+                            setReturnTime(e.target.value);
+                            setDirty(true);
+                          }}
+                          className="form-control"
+                        />
+                      </Field>
+                      <Field label="Driver">
+                        <select
+                          className="form-control"
+                          value={homeDriverId ?? ''}
+                          onChange={(e) => {
+                            setHomeDriverId(
+                              Number(e.target.value) || undefined,
+                            );
+                            setDirty(true);
+                          }}
+                        >
+                          <option value="">Choose a driver</option>
+                          {catalog.drivers.map((driver) => (
+                            <option key={driver.id} value={driver.id}>
+                              {driver.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
+                  </section>
                 )}
               </div>
-              {direction !== 'school' && (
-                <div className="mt-3 sm:max-w-[calc(50%-0.25rem)]">
-                  <Field label="Home pickup time">
-                    <input
-                      type="time"
-                      value={returnTime}
-                      onChange={(e) => {
-                        setReturnTime(e.target.value);
-                        setDirty(true);
-                      }}
-                      className="form-control"
-                    />
-                  </Field>
-                </div>
-              )}
               {(!existingTrip || dirty) && (
-                <PrimaryButton onClick={book}>
+                <PrimaryButton
+                  onClick={book}
+                  disabled={
+                    !selectedChild ||
+                    (direction !== 'home' && !schoolDriverId) ||
+                    (direction !== 'school' && !homeDriverId)
+                  }
+                >
                   {existingTrip ? 'Update booking' : 'Request this school run'}{' '}
                   <ChevronRight className="size-4" />
                 </PrimaryButton>
@@ -1541,8 +2126,7 @@ function ParentDashboard({
               )}
               {!catalog.children.length && (
                 <p className="mt-4 rounded-xl bg-[#fde4df] p-3 text-sm font-bold text-[#96372d]">
-                  No children are attached to this account yet. Admin can add
-                  child records before live bookings.
+                  Add a child in Kids details before creating a booking.
                 </p>
               )}
             </>
@@ -1567,11 +2151,18 @@ function ParentDashboard({
 function DriverDashboard({
   trips,
   driverName,
+  drivers,
   updateTrip,
 }: {
   trips: Trip[];
   driverName: string;
-  updateTrip: (id: number, patch: Partial<Trip>, message: string) => void;
+  drivers: Catalog['drivers'];
+  updateTrip: (
+    id: number,
+    patch: Partial<Trip>,
+    message: string,
+    legDirection?: 'school' | 'home',
+  ) => void;
 }) {
   const active = trips.filter((trip) => trip.status !== 'completed');
   const due = active.reduce((sum, trip) => sum + trip.total - trip.paid, 0);
@@ -1646,65 +2237,76 @@ function DriverDashboard({
                     {euro.format(trip.total)}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {trip.status === 'awaiting' && (
-                    <>
-                      <button
-                        onClick={() =>
-                          updateTrip(
-                            trip.id,
-                            { status: 'accepted' },
-                            'Trip accepted. Aoife has been notified.',
-                          )
-                        }
-                        className="action-btn bg-[#2f6d3a] text-white"
-                      >
-                        <Check className="size-4" />
-                        Accept
-                      </button>
-                      <button
-                        onClick={() =>
-                          updateTrip(
-                            trip.id,
-                            { status: 'declined' },
-                            'Trip declined. The parent has been notified.',
-                          )
-                        }
-                        className="action-btn border border-[#e6a79e] bg-white text-[#a94335]"
-                      >
-                        <X className="size-4" />
-                        Decline
-                      </button>
-                    </>
-                  )}
-                  <button
-                    onClick={() =>
-                      updateTrip(
-                        trip.id,
-                        { status: 'transferred', driver: 'Luca Rossi' },
-                        'Trip transferred to Luca Rossi.',
-                      )
-                    }
-                    className="action-btn border border-[#ded5bd] bg-white"
-                  >
-                    <ArrowRightLeft className="size-4" />
-                    Transfer
-                  </button>
-                  {trip.paid < trip.total && (
-                    <button
-                      onClick={() =>
-                        updateTrip(
-                          trip.id,
-                          { paid: trip.total },
-                          `Payment of ${euro.format(trip.total - trip.paid)} marked received.`,
-                        )
-                      }
-                      className="action-btn border border-[#bed7b2] bg-[#f4fbef] text-[#2f6d3a]"
-                    >
-                      <CircleEuro className="size-4" />
-                      Paid
-                    </button>
-                  )}
+                <div className="grid gap-2">
+                  {(['school', 'home'] as const)
+                    .filter((leg) =>
+                      leg === 'school' ? trip.schoolMine : trip.homeMine,
+                    )
+                    .map((leg) => {
+                      const legStatus =
+                        leg === 'school' ? trip.schoolStatus : trip.homeStatus;
+                      const replacement = drivers.find(
+                        (driver) => driver.fullName !== driverName,
+                      );
+                      return (
+                        <div
+                          key={leg}
+                          className="flex flex-wrap items-center gap-2 rounded-xl bg-white p-2"
+                        >
+                          <span className="text-xs font-black text-[#202A44]">
+                            {directionStyle[leg].short}
+                          </span>
+                          {legStatus === 'awaiting' && (
+                            <>
+                              <button
+                                onClick={() =>
+                                  updateTrip(
+                                    trip.id,
+                                    { status: 'accepted' },
+                                    `${directionStyle[leg].short} trip accepted.`,
+                                    leg,
+                                  )
+                                }
+                                className="action-btn bg-[#2f6d3a] text-white"
+                              >
+                                <Check className="size-4" /> Accept
+                              </button>
+                              <button
+                                onClick={() =>
+                                  updateTrip(
+                                    trip.id,
+                                    { status: 'declined' },
+                                    `${directionStyle[leg].short} trip declined.`,
+                                    leg,
+                                  )
+                                }
+                                className="action-btn border border-[#e6a79e] bg-white text-[#a94335]"
+                              >
+                                <X className="size-4" /> Decline
+                              </button>
+                            </>
+                          )}
+                          {replacement && legStatus !== 'completed' && (
+                            <button
+                              onClick={() =>
+                                updateTrip(
+                                  trip.id,
+                                  {
+                                    status: 'transferred',
+                                    driver: replacement.fullName,
+                                  },
+                                  `Trip transferred to ${replacement.fullName}.`,
+                                  leg,
+                                )
+                              }
+                              className="action-btn border border-[#ded5bd] bg-white"
+                            >
+                              <ArrowRightLeft className="size-4" /> Transfer
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                 </div>
               </div>
             </div>
@@ -2059,7 +2661,7 @@ function AdminDashboard({
                           phone: account.phone,
                           address: account.address,
                           eircode: account.eircode,
-                          active: !Boolean(account.active),
+                          active: !account.active,
                         }),
                       });
                       if (response.ok) {
@@ -2585,7 +3187,9 @@ function PageTitle({
         <h1 className="mt-1 font-heading text-2xl font-bold tracking-tight sm:text-3xl">
           {title}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground sm:text-base">{subtitle}</p>
+        <p className="mt-1 text-sm text-muted-foreground sm:text-base">
+          {subtitle}
+        </p>
       </div>
       {side}
     </div>
@@ -2654,14 +3258,17 @@ function Legend({ color, label }: { color: string; label: string }) {
 function PrimaryButton({
   children,
   onClick,
+  disabled = false,
 }: {
   children: React.ReactNode;
   onClick: () => void;
+  disabled?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
-      className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-bold text-primary-foreground shadow-sm transition-colors hover:bg-[#1b4929] active:bg-[#143b21]"
+      disabled={disabled}
+      className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-bold text-primary-foreground shadow-sm transition-colors hover:bg-[#1b4929] active:bg-[#143b21] disabled:cursor-not-allowed disabled:opacity-45"
     >
       {children}
     </button>
