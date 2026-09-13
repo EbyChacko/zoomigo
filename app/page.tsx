@@ -124,6 +124,15 @@ type PaymentRecord = {
 
 type FeeData = { fees: FeeRecord[]; payments: PaymentRecord[] };
 
+type RelatedFeeTotal = {
+  id: string;
+  name: string;
+  trips: number;
+  charged: number;
+  paid: number;
+  due: number;
+};
+
 type Trip = {
   id: number;
   parentId?: number;
@@ -1535,6 +1544,93 @@ function FeesDashboard({
     .reduce((sum, fee) => sum + Number(fee.amount), 0);
   const paid = data.fees.reduce((sum, fee) => sum + Number(fee.paid), 0);
   const pending = data.fees.reduce((sum, fee) => sum + Number(fee.balance), 0);
+  const groupFees = (
+    getKey: (fee: FeeRecord) => string,
+    getName: (fee: FeeRecord) => string,
+  ) =>
+    Array.from(
+      data.fees
+        .filter((fee) => fee.status !== 'void')
+        .reduce((groups, fee) => {
+          const id = getKey(fee);
+          const current = groups.get(id) ?? {
+            id,
+            name: getName(fee),
+            trips: 0,
+            charged: 0,
+            paid: 0,
+            due: 0,
+          };
+          current.trips += 1;
+          current.charged += Number(fee.amount);
+          current.paid += Number(fee.paid);
+          current.due += Number(fee.balance);
+          groups.set(id, current);
+          return groups;
+        }, new Map<string, RelatedFeeTotal>())
+        .values(),
+    ).sort((first, second) => second.due - first.due);
+  const byDriver = groupFees(
+    (fee) => `driver-${fee.driverId ?? 'pending'}`,
+    (fee) => fee.driverName || 'Awaiting driver approval',
+  );
+  const byParent = groupFees(
+    (fee) => `parent-${fee.parentId}`,
+    (fee) => fee.parentName,
+  );
+
+  const RelatedBalances = ({
+    title,
+    records,
+  }: {
+    title: string;
+    records: RelatedFeeTotal[];
+  }) => (
+    <Card>
+      <CardHeading
+        title={title}
+        subtitle="Combined totals from every approved one-way trip."
+        badge={`${records.length} ${records.length === 1 ? 'account' : 'accounts'}`}
+      />
+      <div className="mt-3 space-y-2">
+        {records.length ? (
+          records.map((record) => (
+            <div
+              key={record.id}
+              className="grid gap-2 rounded-2xl border border-[#e8dfc9] bg-white/65 p-3 sm:grid-cols-[minmax(0,1fr)_repeat(3,auto)] sm:items-center sm:gap-5"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-black">{record.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {record.trips} {record.trips === 1 ? 'trip' : 'trips'}
+                </p>
+              </div>
+              <p className="text-xs">
+                <span className="text-muted-foreground">Charged </span>
+                <strong>{euro.format(record.charged)}</strong>
+              </p>
+              <p className="text-xs">
+                <span className="text-muted-foreground">Paid </span>
+                <strong className="text-[#2f6d3a]">
+                  {euro.format(record.paid)}
+                </strong>
+              </p>
+              <p className="text-xs">
+                <span className="text-muted-foreground">Due </span>
+                <strong className="text-[#FF6B2C]">
+                  {euro.format(record.due)}
+                </strong>
+              </p>
+            </div>
+          ))
+        ) : (
+          <p className="py-5 text-center text-sm text-muted-foreground">
+            Approved trip totals will appear here.
+          </p>
+        )}
+      </div>
+    </Card>
+  );
 
   const recordPayment = async (fee: FeeRecord) => {
     const amount = Number(amounts[fee.id] || fee.balance);
@@ -1583,6 +1679,16 @@ function FeesDashboard({
           icon={WalletCards}
           tone="orange"
         />
+      </div>
+      <div
+        className={`mb-5 grid gap-4 ${mode === 'admin' ? 'xl:grid-cols-2' : ''}`}
+      >
+        {(mode === 'parent' || mode === 'admin') && (
+          <RelatedBalances title="Totals by driver" records={byDriver} />
+        )}
+        {(mode === 'driver' || mode === 'admin') && (
+          <RelatedBalances title="Totals by parent" records={byParent} />
+        )}
       </div>
       <Card>
         <CardHeading

@@ -1,4 +1,5 @@
-const PASSWORD_ITERATIONS = 310_000;
+// Cloudflare Workers currently caps Web Crypto PBKDF2 at 100,000 iterations.
+const PASSWORD_ITERATIONS = 100_000;
 
 function bytesToBase64(bytes: Uint8Array) {
   let value = '';
