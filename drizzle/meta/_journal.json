@@ -36,6 +36,13 @@
       "when": 1789299600000,
       "tag": "0004_remove_demo_data",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1789304400000,
+      "tag": "0005_password_sessions",
+      "breakpoints": true
     }
   ]
 }

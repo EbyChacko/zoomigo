@@ -19,16 +19,11 @@ JOIN users p ON p.id = c.parent_id`;
 export async function GET() {
   try {
     const actor = await requireAppUser();
-    const result =
-      actor.role === 'admin'
-        ? await env.DB.prepare(
-            `${childSelect} WHERE c.active = 1 ORDER BY c.created_at DESC`,
-          ).all()
-        : await env.DB.prepare(
-            `${childSelect} WHERE c.parent_id = ? AND c.active = 1 ORDER BY c.created_at DESC`,
-          )
-            .bind(actor.id)
-            .all();
+    const result = await env.DB.prepare(
+      `${childSelect} WHERE c.parent_id = ? AND c.active = 1 ORDER BY c.created_at DESC`,
+    )
+      .bind(actor.id)
+      .all();
     return Response.json(
       result.results.map((child: Record<string, unknown>) => ({
         ...child,
@@ -50,8 +45,7 @@ export async function POST(request: Request) {
       const entry = form.get(name);
       return typeof entry === 'string' ? entry.trim() : '';
     };
-    const parentId =
-      actor.role === 'admin' ? Number(value('parentId')) : actor.id;
+    const parentId = actor.id;
     const fullName = value('fullName');
     const nickname = value('nickname');
     const gender = value('gender');
@@ -86,19 +80,6 @@ export async function POST(request: Request) {
         { error: 'Complete all required child and school details.' },
         { status: 400 },
       );
-    }
-
-    if (actor.role === 'admin') {
-      const parent = await env.DB.prepare(
-        "SELECT id FROM users WHERE id = ? AND role IN ('parent', 'driver') AND active = 1 AND approval_status = 'approved'",
-      )
-        .bind(parentId)
-        .first();
-      if (!parent)
-        return Response.json(
-          { error: 'Choose an active parent or driver account.' },
-          { status: 400 },
-        );
     }
 
     if (photo instanceof File && photo.size) {

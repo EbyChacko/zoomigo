@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
 
-const tripSelect = `SELECT t.id, t.service_date AS serviceDate, t.pickup_time AS time, t.return_time AS returnTime, t.direction, t.pickup_address AS address, t.pickup_eircode AS eircode, t.status, t.total_price AS total, s.name AS school, s.address AS schoolAddress, s.eircode AS schoolEircode, p.full_name AS parent,
+const tripSelect = `SELECT t.id, t.parent_id AS parentId, t.service_date AS serviceDate, t.pickup_time AS time, t.return_time AS returnTime, t.direction, t.pickup_address AS address, t.pickup_eircode AS eircode, t.status, t.total_price AS total, s.name AS school, s.address AS schoolAddress, s.eircode AS schoolEircode, p.full_name AS parent,
 COALESCE((SELECT SUM(amount) FROM payments WHERE trip_id=t.id),0) AS paid,
 GROUP_CONCAT(DISTINCT c.first_name) AS childNames,
 GROUP_CONCAT(DISTINCT c.id) AS childIds,
@@ -22,13 +22,15 @@ export async function GET() {
       user.role === 'admin'
         ? '1=1'
         : user.role === 'driver'
-          ? 'EXISTS (SELECT 1 FROM trip_legs dl WHERE dl.trip_id=t.id AND dl.assigned_driver_id=?)'
+          ? '(t.parent_id=? OR EXISTS (SELECT 1 FROM trip_legs dl WHERE dl.trip_id=t.id AND dl.assigned_driver_id=?))'
           : 't.parent_id=?';
     const query = `${tripSelect} WHERE ${predicate} GROUP BY t.id ORDER BY t.service_date, t.pickup_time`;
     const result =
       user.role === 'admin'
         ? await env.DB.prepare(query).all()
-        : await env.DB.prepare(query).bind(user.id).all();
+        : user.role === 'driver'
+          ? await env.DB.prepare(query).bind(user.id, user.id).all()
+          : await env.DB.prepare(query).bind(user.id).all();
     return Response.json(
       result.results.map((row: Record<string, unknown>) => {
         const schoolStatus =

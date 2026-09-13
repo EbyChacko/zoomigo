@@ -68,7 +68,6 @@ type Catalog = {
     closesAt?: string;
   }[];
   drivers: { id: number; fullName: string }[];
-  parents: { id: number; fullName: string; role: 'parent' | 'driver' }[];
   children: ChildProfile[];
 };
 
@@ -127,6 +126,7 @@ type FeeData = { fees: FeeRecord[]; payments: PaymentRecord[] };
 
 type Trip = {
   id: number;
+  parentId?: number;
   date: string;
   shortDate: string;
   time: string;
@@ -198,7 +198,6 @@ export default function HomePage() {
   const [catalog, setCatalog] = useState<Catalog>({
     schools: [],
     drivers: [],
-    parents: [],
     children: [],
   });
   const [driverFees, setDriverFees] = useState<FeeData>({
@@ -336,9 +335,8 @@ export default function HomePage() {
   };
 
   if (session.status === 'loading') return <LoadingScreen />;
-  if (session.status === 'signed_out') return <AuthScreen />;
-  if (session.status === 'not_registered')
-    return <SignupScreen session={session} onComplete={loadApp} />;
+  if (session.status === 'signed_out')
+    return <AuthScreen onAuthenticated={loadApp} />;
   if (session.status === 'pending' || session.status === 'rejected')
     return <ApprovalScreen status={session.status} />;
   const role = session.role ?? 'parent';
@@ -378,7 +376,6 @@ export default function HomePage() {
           ) : activeSection === 'parent-children' ? (
             <ChildrenDashboard
               children={catalog.children}
-              parents={catalog.parents}
               session={session}
               onSaved={loadApp}
               notify={notify}
@@ -448,9 +445,81 @@ export default function HomePage() {
   );
 }
 
-function AuthScreen() {
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+function AuthScreen({
+  onAuthenticated,
+}: {
+  onAuthenticated: () => Promise<void>;
+}) {
+  const [authMode, setAuthMode] = useState<'login' | 'signup' | 'admin-setup'>(
+    'login',
+  );
   const [signupRole, setSignupRole] = useState<'parent' | 'driver'>('parent');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [approvalNeeded, setApprovalNeeded] = useState(false);
+  const [adminSetupAvailable, setAdminSetupAvailable] = useState(false);
+
+  useEffect(() => {
+    void fetch('/api/auth/setup-admin')
+      .then(async (response) => {
+        if (response.ok) {
+          const result = (await response.json()) as { available?: boolean };
+          setAdminSetupAvailable(Boolean(result.available));
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const submit = async (
+    event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
+  ) => {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    const form = new FormData(event.currentTarget);
+    const passwordEntry = form.get('password');
+    const password = typeof passwordEntry === 'string' ? passwordEntry : '';
+    if (authMode !== 'login' && password !== form.get('confirmPassword')) {
+      setError('Passwords do not match.');
+      setSaving(false);
+      return;
+    }
+    const endpoint =
+      authMode === 'login'
+        ? '/api/auth/login'
+        : authMode === 'signup'
+          ? '/api/signup'
+          : '/api/auth/setup-admin';
+    const body = Object.fromEntries(form.entries());
+    if (authMode === 'signup') body.role = signupRole;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const result = (await response.json()) as { error?: string };
+    setSaving(false);
+    if (!response.ok) {
+      setError(result.error ?? 'Unable to continue. Please try again.');
+      return;
+    }
+    if (authMode === 'signup') {
+      setApprovalNeeded(true);
+      return;
+    }
+    await onAuthenticated();
+  };
+
+  if (approvalNeeded)
+    return (
+      <ApprovalScreen
+        status="pending"
+        onReturn={() => {
+          setApprovalNeeded(false);
+          setAuthMode('login');
+        }}
+      />
+    );
 
   return (
     <main className="auth-shell">
@@ -484,224 +553,181 @@ function AuthScreen() {
           </button>
         </div>
 
-        {authMode === 'login' ? (
-          <form
-            action="/signin-with-chatgpt"
-            method="get"
-            target="_top"
-            className="mt-6"
-          >
-            <input type="hidden" name="return_to" value="/" />
-            <div className="auth-security-note">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#19C3C8]/15 text-[#202A44]">
-                <ShieldCheck aria-hidden="true" className="size-5" />
-              </span>
-              <div>
-                <h1 className="font-heading text-xl font-bold text-[#202A44]">
-                  Welcome back
-                </h1>
-                <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                  Continue with your verified email to open your approved
-                  Zoomigo account.
-                </p>
-              </div>
-            </div>
-            <button type="submit" className="auth-primary mt-5 w-full">
-              <ShieldCheck aria-hidden="true" className="size-5" />
-              Log in securely
-            </button>
-          </form>
-        ) : (
-          <form
-            action="/signin-with-chatgpt"
-            method="get"
-            target="_top"
-            className="mt-6"
-            onSubmit={() =>
-              window.localStorage.setItem('zoomigo-signup-role', signupRole)
-            }
-          >
-            <input type="hidden" name="return_to" value="/" />
-            <div className="text-center">
-              <h1 className="font-heading text-xl font-bold text-[#202A44]">
-                Create your account
-              </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Choose your account type, then verify your email.
-              </p>
-            </div>
-            <fieldset className="mt-5">
-              <legend className="field-label">Sign up as</legend>
-              <div className="mt-2 grid grid-cols-2 gap-3">
-                {(['parent', 'driver'] as const).map((item) => (
-                  <button
-                    type="button"
-                    key={item}
-                    aria-pressed={signupRole === item}
-                    onClick={() => setSignupRole(item)}
-                    className={`role-choice compact ${signupRole === item ? 'selected' : ''}`}
-                  >
-                    {item === 'parent' ? (
-                      <Users aria-hidden="true" className="size-5" />
-                    ) : (
-                      <CarFront aria-hidden="true" className="size-5" />
-                    )}
-                    <span>{item}</span>
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <button type="submit" className="auth-primary mt-5 w-full">
-              <UserRoundPlus aria-hidden="true" className="size-5" />
-              Verify email and continue
-            </button>
-            <p className="mt-4 text-center text-xs leading-5 text-muted-foreground">
-              The administrator will be notified and must approve your account
-              before access is activated.
+        <form onSubmit={submit} className="mt-6">
+          <div className="text-center">
+            <h1 className="font-heading text-xl font-bold text-[#202A44]">
+              {authMode === 'login'
+                ? 'Welcome back'
+                : authMode === 'signup'
+                  ? 'Create your account'
+                  : 'Set up administrator login'}
+            </h1>
+            <p className="mt-1 text-sm leading-5 text-muted-foreground">
+              {authMode === 'login'
+                ? 'Enter your Zoomigo email and password.'
+                : authMode === 'signup'
+                  ? 'Parents and drivers can request access here.'
+                  : 'Create the password for the existing Zoomigo administrator.'}
             </p>
-          </form>
-        )}
-      </section>
-    </main>
-  );
-}
-
-function SignupScreen({
-  session,
-  onComplete,
-}: {
-  session: Session;
-  onComplete: () => Promise<void>;
-}) {
-  const [role, setRole] = useState<'parent' | 'driver'>('parent');
-  const [name, setName] = useState(session.fullName ?? '');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [eircode, setEircode] = useState('');
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    const savedRole = window.localStorage.getItem('zoomigo-signup-role');
-    if (savedRole === 'parent' || savedRole === 'driver') {
-      setRole(savedRole);
-      window.localStorage.removeItem('zoomigo-signup-role');
-    }
-  }, []);
-
-  const submit = async () => {
-    setSaving(true);
-    setError('');
-    const response = await fetch('/api/signup', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ role, fullName: name, phone, address, eircode }),
-    });
-    if (!response.ok) {
-      setError(
-        ((await response.json()) as { error?: string }).error ??
-          'Could not create account.',
-      );
-      setSaving(false);
-      return;
-    }
-    await onComplete();
-  };
-  return (
-    <main className="auth-shell">
-      <div className="auth-backdrop" />
-      <section className="auth-card wide">
-        <ZoomigoLogo className="mb-6 w-48" />
-        <p className="eyebrow text-[#FF6B2C]">Create your Zoomigo account</p>
-        <h1 className="mt-2 text-3xl font-bold">How will you use Zoomigo?</h1>
-        <p className="mt-2 text-muted-foreground">
-          Signed in as{' '}
-          <span className="font-bold text-foreground">{session.email}</span>.
-          This verified email will be used for your Zoomigo account.
-        </p>
-        <fieldset className="mt-6">
-          <legend className="field-label">Account type</legend>
-          <div className="mt-2 grid grid-cols-2 gap-3">
-            {(['parent', 'driver'] as const).map((item) => (
-              <button
-                type="button"
-                key={item}
-                aria-pressed={role === item}
-                onClick={() => setRole(item)}
-                className={`role-choice ${role === item ? 'selected' : ''}`}
-              >
-                {item === 'parent' ? (
-                  <Users className="size-6" />
-                ) : (
-                  <CarFront className="size-6" />
-                )}
-                <span>{item}</span>
-              </button>
-            ))}
           </div>
-        </fieldset>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <Field label="Full name">
-            <input
-              className="form-control"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="name"
-            />
-          </Field>
-          <Field label="Phone number">
-            <input
-              className="form-control"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              autoComplete="tel"
-              type="tel"
-            />
-          </Field>
-          {role === 'parent' && (
+
+          {authMode === 'signup' && (
             <>
-              <Field label="Home address">
-                <input
-                  className="form-control"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  autoComplete="street-address"
-                />
-              </Field>
-              <Field label="Eircode">
-                <input
-                  className="form-control uppercase"
-                  value={eircode}
-                  onChange={(e) => setEircode(e.target.value.toUpperCase())}
-                  autoComplete="postal-code"
-                />
-              </Field>
+              <fieldset className="mt-5">
+                <legend className="field-label">Sign up as</legend>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+                  {(['parent', 'driver'] as const).map((item) => (
+                    <button
+                      type="button"
+                      key={item}
+                      aria-pressed={signupRole === item}
+                      onClick={() => setSignupRole(item)}
+                      className={`role-choice compact ${signupRole === item ? 'selected' : ''}`}
+                    >
+                      {item === 'parent' ? (
+                        <Users aria-hidden="true" className="size-5" />
+                      ) : (
+                        <CarFront aria-hidden="true" className="size-5" />
+                      )}
+                      <span>{item}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <Field label="Full name">
+                  <input
+                    name="fullName"
+                    required
+                    autoComplete="name"
+                    className="form-control"
+                  />
+                </Field>
+                <Field label="Mobile number">
+                  <input
+                    name="phone"
+                    required
+                    type="tel"
+                    autoComplete="tel"
+                    className="form-control"
+                  />
+                </Field>
+              </div>
             </>
           )}
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="mt-4 rounded-xl bg-[#fde4df] p-3 text-sm font-bold text-[#96372d]"
+
+          <div className="mt-4 space-y-3">
+            <Field label="Email address">
+              <input
+                name="email"
+                required
+                type="email"
+                autoComplete="email"
+                className="form-control"
+              />
+            </Field>
+            <Field
+              label={authMode === 'admin-setup' ? 'New password' : 'Password'}
+            >
+              <input
+                name="password"
+                required
+                type="password"
+                minLength={10}
+                autoComplete={
+                  authMode === 'login' ? 'current-password' : 'new-password'
+                }
+                className="form-control"
+              />
+            </Field>
+            {authMode !== 'login' && (
+              <Field label="Confirm password">
+                <input
+                  name="confirmPassword"
+                  required
+                  type="password"
+                  minLength={10}
+                  autoComplete="new-password"
+                  className="form-control"
+                />
+              </Field>
+            )}
+            {authMode === 'signup' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Home address">
+                  <input
+                    name="address"
+                    autoComplete="street-address"
+                    className="form-control"
+                  />
+                </Field>
+                <Field label="Eircode">
+                  <input
+                    name="eircode"
+                    autoComplete="postal-code"
+                    className="form-control uppercase"
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
+
+          {error && (
+            <p
+              role="alert"
+              className="mt-4 rounded-xl bg-[#fde4df] p-3 text-sm font-bold text-[#96372d]"
+            >
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={saving}
+            className="auth-primary mt-5 w-full"
           >
-            {error}
-          </p>
-        )}
-        <button
-          type="button"
-          disabled={saving}
-          onClick={submit}
-          className="auth-primary mt-6 w-full"
-        >
-          {saving ? 'Creating account…' : 'Create account for approval'}{' '}
-          <ChevronRight className="size-5" />
-        </button>
+            <ShieldCheck aria-hidden="true" className="size-5" />
+            {saving
+              ? 'Please wait…'
+              : authMode === 'login'
+                ? 'Log in securely'
+                : authMode === 'signup'
+                  ? 'Create account for approval'
+                  : 'Set administrator password'}
+          </button>
+          {authMode === 'signup' && (
+            <p className="mt-4 text-center text-xs leading-5 text-muted-foreground">
+              The administrator will be notified. Your account remains locked
+              until it is approved.
+            </p>
+          )}
+          {(adminSetupAvailable || authMode === 'admin-setup') && (
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setAuthMode(
+                  authMode === 'admin-setup' ? 'login' : 'admin-setup',
+                );
+              }}
+              className="mx-auto mt-4 block text-xs font-bold text-[#6C4BD3]"
+            >
+              {authMode === 'admin-setup'
+                ? 'Back to login'
+                : 'Administrator first-time setup'}
+            </button>
+          )}
+        </form>
       </section>
     </main>
   );
 }
-
-function ApprovalScreen({ status }: { status: 'pending' | 'rejected' }) {
+function ApprovalScreen({
+  status,
+  onReturn,
+}: {
+  status: 'pending' | 'rejected';
+  onReturn?: () => void;
+}) {
   return (
     <main className="auth-shell">
       <div className="auth-backdrop" />
@@ -720,17 +746,21 @@ function ApprovalScreen({ status }: { status: 'pending' | 'rejected' }) {
           {status === 'pending' ? 'Approval pending' : 'Access not approved'}
         </h1>
         <p className="mt-3 text-muted-foreground">
-          {status === 'pending'
-            ? 'An administrator has been notified. Return after your account is approved.'
-            : 'Please contact your Zoomigo administrator for help.'}
+          Admin Approval needed, contact admin.
         </p>
-        <a
-          href="/signout-with-chatgpt?return_to=%2F"
-          target="_top"
+        <button
+          type="button"
+          onClick={
+            onReturn ??
+            (async () => {
+              await fetch('/api/auth/logout', { method: 'POST' });
+              window.location.reload();
+            })
+          }
           className="auth-secondary mt-6"
         >
-          Sign out
-        </a>
+          Return to login
+        </button>
       </section>
     </main>
   );
@@ -789,7 +819,7 @@ function AccountSettings({
         <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#f2f8e9] p-4 text-[#2f6d3a]">
           <ShieldCheck className="size-5" />
           <div>
-            <p className="font-black">Verified email</p>
+            <p className="font-black">Account email</p>
             <p className="text-sm">{session.email}</p>
           </div>
         </div>
@@ -1143,13 +1173,16 @@ function Sidebar({
             </div>
           ))}
         </nav>
-        <a
-          href="/signout-with-chatgpt?return_to=%2F"
-          target="_top"
+        <button
+          type="button"
+          onClick={async () => {
+            await fetch('/api/auth/logout', { method: 'POST' });
+            window.location.reload();
+          }}
           className="mt-auto flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white transition hover:bg-white/20"
         >
           <LogOut className="size-4" /> Sign out
-        </a>
+        </button>
       </aside>
     </>
   );
@@ -1229,13 +1262,11 @@ function TomorrowCard({
 
 function ChildrenDashboard({
   children,
-  parents,
   session,
   onSaved,
   notify,
 }: {
   children: ChildProfile[];
-  parents: Catalog['parents'];
   session: Session;
   onSaved: () => Promise<void>;
   notify: (message: string) => void;
@@ -1295,33 +1326,6 @@ function ChildrenDashboard({
             className="mt-4 grid gap-3 md:grid-cols-2"
             encType="multipart/form-data"
           >
-            {session.role === 'admin' && (
-              <div className="md:col-span-2">
-                <Field label="Parent account *">
-                  <select
-                    name="parentId"
-                    required
-                    defaultValue=""
-                    className="form-control"
-                  >
-                    <option value="" disabled>
-                      Select an approved parent or driver
-                    </option>
-                    {parents.map((parent) => (
-                      <option key={parent.id} value={parent.id}>
-                        {parent.fullName} · {parent.role}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                {!parents.length && (
-                  <p className="mt-2 text-sm font-bold text-[#a43f30]">
-                    Approve or create a parent or driver account before adding a
-                    student.
-                  </p>
-                )}
-              </div>
-            )}
             <Field label="Full name *">
               <input
                 name="fullName"
@@ -1431,12 +1435,7 @@ function ChildrenDashboard({
               />
             </Field>
             <div className="md:col-span-2">
-              <PrimaryButton
-                onClick={() => undefined}
-                disabled={
-                  saving || (session.role === 'admin' && !parents.length)
-                }
-              >
+              <PrimaryButton onClick={() => undefined} disabled={saving}>
                 {saving ? 'Saving student…' : 'Save student profile'}
               </PrimaryButton>
             </div>
@@ -1744,7 +1743,9 @@ function ParentDashboard({
     (child) => child.id === effectiveChildId,
   );
   const total = price * (direction === 'both' ? 2 : 1);
-  const myTrips = trips;
+  const myTrips = trips.filter((trip) =>
+    catalog.children.some((child) => trip.childIds.includes(child.id)),
+  );
   const bookingDates = myTrips.reduce(
     (dates, trip) => {
       if (!trip.serviceDate) return dates;
@@ -2213,15 +2214,16 @@ function DriverDashboard({
     legDirection?: 'school' | 'home',
   ) => void;
 }) {
-  const active = trips.filter((trip) => trip.status !== 'completed');
+  const driverTrips = trips.filter((trip) => trip.schoolMine || trip.homeMine);
+  const active = driverTrips.filter((trip) => trip.status !== 'completed');
   const due = active.reduce((sum, trip) => sum + trip.total - trip.paid, 0);
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Dublin',
   }).format(new Date());
-  const todayLegs = trips
+  const todayLegs = driverTrips
     .filter((trip) => trip.serviceDate === today)
     .reduce((count, trip) => count + (trip.direction === 'both' ? 2 : 1), 0);
-  const completedLegs = trips
+  const completedLegs = driverTrips
     .filter((trip) => trip.status === 'completed')
     .reduce((count, trip) => count + (trip.direction === 'both' ? 2 : 1), 0);
   return (
@@ -2467,13 +2469,9 @@ function AdminDashboard({
       active: number;
     }[]
   >([]);
-  const [accountType, setAccountType] = useState<'parent' | 'driver'>('parent');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [schoolId, setSchoolId] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [tripSearch, setTripSearch] = useState('');
-  const activeSchoolId = schoolId || catalog.schools[0]?.id || 0;
+  const activeSchoolId = catalog.schools[0]?.id || 0;
   const unpaid = trips.reduce((sum, t) => sum + t.total - t.paid, 0);
   const filteredTrips = tripSearch
     ? trips.filter((trip) =>
@@ -2509,34 +2507,8 @@ function AdminDashboard({
       notify(`Signup ${decision === 'approve' ? 'approved' : 'rejected'}.`);
     } else notify('This signup could not be updated.');
   };
-  const addAccount = async () => {
-    if (!name || !email)
-      return notify('Add a name and email address to create the account.');
-    const response = await fetch('/api/admin/accounts', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        fullName: name,
-        email,
-        role: accountType,
-        schoolIds: activeSchoolId ? [activeSchoolId] : [],
-      }),
-    });
-    if (!response.ok)
-      return notify(
-        ((await response.json()) as { error?: string }).error ??
-          'Could not create this account.',
-      );
-    setName('');
-    setEmail('');
-    await loadAccounts();
-    notify(
-      `${accountType === 'driver' ? 'Driver' : 'Parent'} account created and invitation sent.`,
-    );
-  };
   const savePrice = async () => {
-    if (!activeSchoolId)
-      return notify('Add a school before setting its fare.');
+    if (!activeSchoolId) return notify('Add a school before setting its fare.');
     const response = await fetch('/api/admin/pricing', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -2886,7 +2858,7 @@ function AdminDashboard({
                         onClick={() => {
                           const driver = catalog.drivers[0];
                           if (driver)
-                              updateTrip(
+                            updateTrip(
                               trip.id,
                               {
                                 driver: driver.fullName,
@@ -2914,67 +2886,19 @@ function AdminDashboard({
         <div className="space-y-5">
           <Card>
             <CardHeading
-              title="Create an account"
-              subtitle="Admins add parents and drivers."
+              title="Account signup"
+              subtitle="Parents and drivers create their own secure login."
             />
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              {(['parent', 'driver'] as const).map((type) => (
-                <button
-                  key={type}
-                  onClick={() => setAccountType(type)}
-                  aria-pressed={accountType === type}
-                  className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold capitalize transition-colors ${accountType === type ? 'border-[#79a26d] bg-[#e8f4dc] text-[#2f6d3a]' : 'border-border bg-white hover:bg-muted'}`}
-                >
-                  {type}
-                </button>
-              ))}
+            <div className="mt-4 rounded-2xl border border-[#19C3C8]/25 bg-[#19C3C8]/10 p-4">
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#087f84]" />
+                <p className="text-sm leading-6 text-[#202A44]">
+                  Give users the Zoomigo address. Their request appears in
+                  <strong> Signup approvals</strong>, where you can approve or
+                  reject access.
+                </p>
+              </div>
             </div>
-            <div className="mt-4 space-y-3">
-              <Field label="Full name">
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter full name"
-                  className="form-control"
-                />
-              </Field>
-              <Field label="Email address">
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.ie"
-                  className="form-control"
-                />
-              </Field>
-              <Field
-                label={
-                  accountType === 'driver'
-                    ? 'Assigned school'
-                    : 'Primary school'
-                }
-              >
-                <select
-                  value={activeSchoolId}
-                  onChange={(event) => setSchoolId(Number(event.target.value))}
-                  className="form-control"
-                  disabled={!catalog.schools.length}
-                >
-                  {!catalog.schools.length && (
-                    <option value="0">No schools added</option>
-                  )}
-                  {catalog.schools.map((school) => (
-                    <option key={school.id} value={school.id}>
-                      {school.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <PrimaryButton onClick={addAccount}>
-              <UserRoundPlus className="size-4" />
-              Create {accountType} account
-            </PrimaryButton>
           </Card>
           <Card>
             <CardHeading

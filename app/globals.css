@@ -177,7 +177,7 @@
   }
 
   .auth-shell {
-    @apply relative grid min-h-dvh place-items-center overflow-hidden p-4 sm:p-8;
+    @apply relative grid min-h-dvh place-items-center overflow-x-hidden overflow-y-auto p-4 sm:p-8;
   }
 
   .auth-backdrop {

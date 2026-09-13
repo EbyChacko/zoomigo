@@ -42,6 +42,9 @@ export const users = sqliteTable(
       .notNull()
       .default('approved'),
     emailVerifiedAt: integer('email_verified_at', { mode: 'timestamp_ms' }),
+    passwordHash: text('password_hash'),
+    passwordSalt: text('password_salt'),
+    passwordIterations: integer('password_iterations'),
     createdBy: integer('created_by'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
@@ -51,6 +54,32 @@ export const users = sqliteTable(
     index('idx_users_role_active').on(table.role, table.active),
   ],
 );
+
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_sessions_token_hash').on(table.tokenHash),
+    index('idx_sessions_user_expires').on(table.userId, table.expiresAt),
+  ],
+);
+
+export const loginAttempts = sqliteTable('login_attempts', {
+  email: text('email').primaryKey(),
+  attemptCount: integer('attempt_count').notNull().default(0),
+  windowStartedAt: integer('window_started_at', {
+    mode: 'timestamp_ms',
+  }).notNull(),
+  lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
+});
 
 export const schoolMemberships = sqliteTable(
   'school_memberships',

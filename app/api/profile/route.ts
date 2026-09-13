@@ -1,30 +1,10 @@
 import { env } from 'cloudflare:workers';
-import { getChatGPTUser } from '@/app/chatgpt-auth';
-import { jsonError, requireAppUser } from '@/lib/server-auth';
+import { getAppUser, jsonError, requireAppUser } from '@/lib/server-auth';
 
 export async function GET() {
   try {
-    const identity = await getChatGPTUser();
-    if (!identity)
-      return Response.json({ status: 'signed_out' }, { status: 401 });
-    const count = await env.DB.prepare(
-      'SELECT COUNT(*) AS count FROM users',
-    ).first<{ count: number }>();
-    if (Number(count?.count ?? 0) === 0) {
-      const admin = await requireAppUser();
-      return Response.json({ ...admin, status: 'approved' });
-    }
-    const user = await env.DB.prepare(
-      'SELECT id, email, full_name AS fullName, role, phone, address, eircode, active, approval_status AS approvalStatus, email_verified_at AS emailVerifiedAt FROM users WHERE lower(email) = lower(?)',
-    )
-      .bind(identity.email)
-      .first<Record<string, unknown>>();
-    if (!user)
-      return Response.json({
-        status: 'not_registered',
-        email: identity.email,
-        fullName: identity.fullName ?? identity.email,
-      });
+    const user = await getAppUser();
+    if (!user) return Response.json({ status: 'signed_out' }, { status: 401 });
     return Response.json({ ...user, status: user.approvalStatus });
   } catch (error) {
     return jsonError(error);

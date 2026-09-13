@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
-import { getChatGPTUser } from '@/app/chatgpt-auth';
+import { cookies } from 'next/headers';
+import { createSessionToken, hashSessionToken } from '@/lib/password-auth';
 
 export type AppRole = 'admin' | 'driver' | 'parent';
 export type AppUser = {
@@ -15,42 +16,30 @@ export type AppUser = {
   emailVerifiedAt?: number | null;
 };
 
-export async function requireAppUser(allowed?: AppRole[]): Promise<AppUser> {
-  const identity = await getChatGPTUser();
-  if (!identity) throw new Response('Authentication required', { status: 401 });
+export const SESSION_COOKIE = '__Host-zoomigo_session';
+const SESSION_SECONDS = 60 * 60 * 24 * 30;
 
-  let record = await env.DB.prepare(
-    'SELECT id, email, full_name AS fullName, role, phone, address, eircode, active, approval_status AS approvalStatus, email_verified_at AS emailVerifiedAt FROM users WHERE lower(email) = lower(?)',
-  )
-    .bind(identity.email)
+const userSelect = `SELECT u.id, u.email, u.full_name AS fullName, u.role,
+u.phone, u.address, u.eircode, u.active,
+u.approval_status AS approvalStatus, u.email_verified_at AS emailVerifiedAt
+FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = ? AND s.expires_at > ?`;
+
+export async function getAppUser(): Promise<AppUser | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const tokenHash = await hashSessionToken(token);
+  return env.DB.prepare(userSelect)
+    .bind(tokenHash, Date.now())
     .first<AppUser>();
+}
 
-  if (!record) {
-    const count = await env.DB.prepare(
-      'SELECT COUNT(*) AS count FROM users',
-    ).first<{ count: number }>();
-    if (Number(count?.count ?? 0) === 0) {
-      const now = Date.now();
-      const inserted = await env.DB.prepare(
-        "INSERT INTO users (auth_user_id, email, full_name, role, active, approval_status, created_at) VALUES (?, ?, ?, 'admin', 1, 'approved', ?) RETURNING id, email, full_name AS fullName, role, active, approval_status AS approvalStatus",
-      )
-        .bind(
-          identity.userId,
-          identity.email,
-          identity.fullName ?? identity.email,
-          now,
-        )
-        .first<AppUser>();
-      record = inserted;
-    }
-  }
-
-  if (!record)
-    throw new Response('Your SchoolRun account has not been created.', {
-      status: 403,
-    });
+export async function requireAppUser(allowed?: AppRole[]): Promise<AppUser> {
+  const record = await getAppUser();
+  if (!record) throw new Response('Authentication required', { status: 401 });
   if (!record.active || record.approvalStatus !== 'approved')
-    throw new Response('Your account is awaiting administrator approval.', {
+    throw new Response('Admin Approval needed, contact admin.', {
       status: 403,
     });
   if (allowed && !allowed.includes(record.role))
@@ -58,6 +47,27 @@ export async function requireAppUser(allowed?: AppRole[]): Promise<AppUser> {
       status: 403,
     });
   return record;
+}
+
+export async function createSession(userId: number) {
+  const token = createSessionToken();
+  const tokenHash = await hashSessionToken(token);
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
+    env.DB.prepare(
+      'INSERT INTO sessions (user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)',
+    ).bind(userId, tokenHash, now + SESSION_SECONDS * 1000, now),
+  ]);
+  return token;
+}
+
+export function sessionCookie(token: string) {
+  return `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+export function clearSessionCookie() {
+  return `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
 }
 
 export function jsonError(error: unknown) {
