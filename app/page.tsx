@@ -134,6 +134,15 @@ type RelatedFeeTotal = {
   due: number;
 };
 
+type ReceivableAccount = {
+  key: string;
+  parentId: number;
+  driverId: number;
+  parentName: string;
+  driverName: string;
+  due: number;
+};
+
 type Trip = {
   id: number;
   parentId?: number;
@@ -1550,19 +1559,26 @@ function FeesDashboard({
   onSaved: () => Promise<void>;
   notify: (message: string) => void;
 }) {
-  const [amounts, setAmounts] = useState<Record<number, string>>({});
+  const [receiptAccountKey, setReceiptAccountKey] = useState('');
+  const [receiptAmount, setReceiptAmount] = useState('');
   const total = data.fees
-    .filter((fee) => fee.status !== 'void')
+    .filter(
+      (fee) => fee.status !== 'void' && fee.status !== 'awaiting_approval',
+    )
     .reduce((sum, fee) => sum + Number(fee.amount), 0);
   const paid = data.fees.reduce((sum, fee) => sum + Number(fee.paid), 0);
-  const pending = data.fees.reduce((sum, fee) => sum + Number(fee.balance), 0);
+  const pending = data.fees
+    .filter((fee) => ['due', 'part_paid'].includes(fee.status))
+    .reduce((sum, fee) => sum + Number(fee.balance), 0);
   const groupFees = (
     getKey: (fee: FeeRecord) => string,
     getName: (fee: FeeRecord) => string,
   ) =>
     Array.from(
       data.fees
-        .filter((fee) => fee.status !== 'void')
+        .filter(
+          (fee) => fee.status !== 'void' && fee.status !== 'awaiting_approval',
+        )
         .reduce((groups, fee) => {
           const id = getKey(fee);
           const current = groups.get(id) ?? {
@@ -1590,13 +1606,61 @@ function FeesDashboard({
     (fee) => `parent-${fee.parentId}`,
     (fee) => fee.parentName,
   );
+  const receivableAccounts = Array.from(
+    data.fees
+      .filter(
+        (fee) =>
+          Boolean(fee.driverId) &&
+          fee.balance > 0 &&
+          ['due', 'part_paid'].includes(fee.status),
+      )
+      .reduce((accounts, fee) => {
+        const key = `${fee.parentId}:${fee.driverId}`;
+        const current = accounts.get(key) ?? {
+          key,
+          parentId: fee.parentId,
+          driverId: Number(fee.driverId),
+          parentName: fee.parentName,
+          driverName: fee.driverName || 'Assigned driver',
+          due: 0,
+        };
+        current.due += Number(fee.balance);
+        accounts.set(key, current);
+        return accounts;
+      }, new Map<string, ReceivableAccount>())
+      .values(),
+  ).sort((first, second) => first.parentName.localeCompare(second.parentName));
+  const selectedReceiptAccount =
+    receivableAccounts.find((account) => account.key === receiptAccountKey) ??
+    receivableAccounts[0];
+  const paymentReceipts = Array.from(
+    data.payments
+      .reduce((receipts, payment) => {
+        const key = `${payment.receivedAt}:${payment.parentName}:${payment.driverName}`;
+        const current = receipts.get(key) ?? {
+          key,
+          receivedAt: payment.receivedAt,
+          parentName: payment.parentName,
+          driverName: payment.driverName,
+          amount: 0,
+          allocations: 0,
+        };
+        current.amount += Number(payment.amount);
+        current.allocations += 1;
+        receipts.set(key, current);
+        return receipts;
+      }, new Map<string, { key: string; receivedAt: number; parentName: string; driverName: string; amount: number; allocations: number }>())
+      .values(),
+  ).sort((first, second) => second.receivedAt - first.receivedAt);
 
   const RelatedBalances = ({
     title,
     records,
+    dueOnly = false,
   }: {
     title: string;
     records: RelatedFeeTotal[];
+    dueOnly?: boolean;
   }) => (
     <Card>
       <CardHeading
@@ -1609,7 +1673,7 @@ function FeesDashboard({
           records.map((record) => (
             <div
               key={record.id}
-              className="grid gap-2 rounded-2xl border border-[#e8dfc9] bg-white/65 p-3 sm:grid-cols-[minmax(0,1fr)_repeat(3,auto)] sm:items-center sm:gap-5"
+              className={`grid gap-2 rounded-2xl border border-[#e8dfc9] bg-white/65 p-3 sm:items-center sm:gap-5 ${dueOnly ? 'sm:grid-cols-[minmax(0,1fr)_auto]' : 'sm:grid-cols-[minmax(0,1fr)_repeat(3,auto)]'}`}
             >
               <div className="min-w-0">
                 <p className="truncate text-sm font-black">{record.name}</p>
@@ -1617,16 +1681,20 @@ function FeesDashboard({
                   {record.trips} {record.trips === 1 ? 'trip' : 'trips'}
                 </p>
               </div>
-              <p className="text-xs">
-                <span className="text-muted-foreground">Charged </span>
-                <strong>{euro.format(record.charged)}</strong>
-              </p>
-              <p className="text-xs">
-                <span className="text-muted-foreground">Paid </span>
-                <strong className="text-[#2f6d3a]">
-                  {euro.format(record.paid)}
-                </strong>
-              </p>
+              {!dueOnly && (
+                <>
+                  <p className="text-xs">
+                    <span className="text-muted-foreground">Charged </span>
+                    <strong>{euro.format(record.charged)}</strong>
+                  </p>
+                  <p className="text-xs">
+                    <span className="text-muted-foreground">Paid </span>
+                    <strong className="text-[#2f6d3a]">
+                      {euro.format(record.paid)}
+                    </strong>
+                  </p>
+                </>
+              )}
               <p className="text-xs">
                 <span className="text-muted-foreground">Due </span>
                 <strong className="text-[#FF6B2C]">
@@ -1644,19 +1712,25 @@ function FeesDashboard({
     </Card>
   );
 
-  const recordPayment = async (fee: FeeRecord) => {
-    const amount = Number(amounts[fee.id] || fee.balance);
+  const recordReceipt = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedReceiptAccount) return;
+    const amount = Number(receiptAmount);
     const response = await fetch('/api/fees', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ feeId: fee.id, amount }),
+      body: JSON.stringify({
+        parentId: selectedReceiptAccount.parentId,
+        driverId: selectedReceiptAccount.driverId,
+        amount,
+      }),
     });
     if (!response.ok)
       return notify(
         ((await response.json()) as { error?: string }).error ??
           'Could not record payment.',
       );
-    setAmounts((current) => ({ ...current, [fee.id]: '' }));
+    setReceiptAmount('');
     await onSaved();
     notify(`${euro.format(amount)} recorded as received.`);
   };
@@ -1696,12 +1770,72 @@ function FeesDashboard({
         className={`mb-5 grid gap-4 ${mode === 'admin' ? 'xl:grid-cols-2' : ''}`}
       >
         {(mode === 'parent' || mode === 'admin') && (
-          <RelatedBalances title="Totals by driver" records={byDriver} />
+          <RelatedBalances
+            title="Totals by driver"
+            records={byDriver}
+            dueOnly
+          />
         )}
         {(mode === 'driver' || mode === 'admin') && (
           <RelatedBalances title="Totals by parent" records={byParent} />
         )}
       </div>
+      {mode !== 'parent' && (
+        <Card className="mb-5">
+          <CardHeading
+            title="Receive fees"
+            subtitle="Record one payment and Zoomigo will apply it to the oldest outstanding trips first."
+          />
+          <form
+            onSubmit={recordReceipt}
+            className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(150px,.45fr)_auto] sm:items-end"
+          >
+            <Field label={mode === 'admin' ? 'Parent and driver' : 'Parent'}>
+              <select
+                value={selectedReceiptAccount?.key ?? ''}
+                disabled={!receivableAccounts.length}
+                onChange={(event) => setReceiptAccountKey(event.target.value)}
+                className="form-control"
+              >
+                {!receivableAccounts.length && (
+                  <option value="">No outstanding balances</option>
+                )}
+                {receivableAccounts.map((account) => (
+                  <option key={account.key} value={account.key}>
+                    {account.parentName}
+                    {mode === 'admin' ? ` → ${account.driverName}` : ''} ·{' '}
+                    {euro.format(account.due)} due
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Money received">
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 font-black">
+                  €
+                </span>
+                <input
+                  required
+                  type="number"
+                  min="0.01"
+                  max={selectedReceiptAccount?.due}
+                  step="0.01"
+                  value={receiptAmount}
+                  onChange={(event) => setReceiptAmount(event.target.value)}
+                  className="form-control pl-7"
+                />
+              </div>
+            </Field>
+            <button
+              type="submit"
+              disabled={!selectedReceiptAccount || !Number(receiptAmount)}
+              className="action-btn bg-[#2f6d3a] text-white disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <CheckCircle2 className="size-4" /> Receive fees
+            </button>
+          </form>
+        </Card>
+      )}
       <Card>
         <CardHeading
           title={mode === 'parent' ? 'My trip fees' : 'Parent balances'}
@@ -1732,53 +1866,30 @@ function FeesDashboard({
                       Driver: {fee.driverName || 'Awaiting approval'}
                     </p>
                   </div>
-                  <div className="grid grid-cols-3 gap-3 text-right text-xs">
+                  <div
+                    className={`grid gap-3 text-right text-xs ${mode === 'parent' ? 'grid-cols-1' : 'grid-cols-3'}`}
+                  >
                     <div>
                       <span className="text-muted-foreground">Fee</span>
                       <p className="font-black">{euro.format(fee.amount)}</p>
                     </div>
-                    <div>
-                      <span className="text-muted-foreground">Paid</span>
-                      <p className="font-black text-[#2f6d3a]">
-                        {euro.format(fee.paid)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground">Due</span>
-                      <p className="font-black text-[#FF6B2C]">
-                        {euro.format(fee.balance)}
-                      </p>
-                    </div>
-                  </div>
-                  {mode !== 'parent' &&
-                    fee.balance > 0 &&
-                    ['due', 'part_paid'].includes(fee.status) && (
-                      <div className="flex gap-2">
-                        <input
-                          aria-label={`Payment received for ${fee.childName}`}
-                          type="number"
-                          min="0.01"
-                          max={fee.balance}
-                          step="0.01"
-                          value={amounts[fee.id] ?? ''}
-                          onChange={(event) =>
-                            setAmounts((current) => ({
-                              ...current,
-                              [fee.id]: event.target.value,
-                            }))
-                          }
-                          placeholder={fee.balance.toFixed(2)}
-                          className="form-control w-24"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => recordPayment(fee)}
-                          className="action-btn bg-[#2f6d3a] text-white"
-                        >
-                          Received
-                        </button>
-                      </div>
+                    {mode !== 'parent' && (
+                      <>
+                        <div>
+                          <span className="text-muted-foreground">Paid</span>
+                          <p className="font-black text-[#2f6d3a]">
+                            {euro.format(fee.paid)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground">Due</span>
+                          <p className="font-black text-[#FF6B2C]">
+                            {euro.format(fee.balance)}
+                          </p>
+                        </div>
+                      </>
                     )}
+                  </div>
                 </div>
               </div>
             ))
@@ -1795,23 +1906,26 @@ function FeesDashboard({
           subtitle="A timestamped record shared with the parent and receiving driver."
         />
         <div className="mt-4 divide-y divide-border">
-          {data.payments.length ? (
-            data.payments.map((payment) => (
+          {paymentReceipts.length ? (
+            paymentReceipts.map((payment) => (
               <div
-                key={payment.id}
+                key={payment.key}
                 className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center"
               >
                 <div>
                   <p className="text-sm font-black">
-                    {payment.childName} ·{' '}
-                    {directionStyle[payment.direction].short}
+                    {mode === 'parent'
+                      ? `Received by ${payment.driverName}`
+                      : payment.parentName}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {new Intl.DateTimeFormat('en-IE', {
                       dateStyle: 'medium',
                       timeStyle: 'short',
                     }).format(new Date(payment.receivedAt))}{' '}
-                    · received by {payment.driverName}
+                    · received by {payment.driverName} · applied to{' '}
+                    {payment.allocations}{' '}
+                    {payment.allocations === 1 ? 'trip' : 'trips'}
                   </p>
                 </div>
                 <strong className="text-[#2f6d3a]">

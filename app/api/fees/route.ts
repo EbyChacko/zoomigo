@@ -72,68 +72,125 @@ export async function POST(request: Request) {
   try {
     const actor = await requireAppUser(['driver', 'admin']);
     const body = (await request.json()) as {
-      feeId?: number;
+      parentId?: number;
+      driverId?: number;
       amount?: number;
       note?: string;
     };
-    const feeId = Number(body.feeId);
-    const predicate =
-      actor.role === 'admin' ? 'f.id=?' : 'f.id=? AND f.driver_id=?';
-    const fee = await env.DB.prepare(
-      `SELECT f.id, f.trip_id AS tripId, f.parent_id AS parentId,
-       f.child_id AS childId, f.amount,
-       COALESCE((SELECT SUM(amount) FROM payments WHERE fee_id=f.id),0) AS paid
-       FROM fees f WHERE ${predicate} AND f.status IN ('due','part_paid')`,
+    const parentId = Number(body.parentId);
+    const driverId = actor.role === 'admin' ? Number(body.driverId) : actor.id;
+    const amountInCents = Math.round(Number(body.amount) * 100);
+    if (!parentId || !driverId || !amountInCents || amountInCents <= 0)
+      return Response.json(
+        { error: 'Choose a parent and enter the amount received.' },
+        { status: 400 },
+      );
+    const driver = await env.DB.prepare(
+      "SELECT id FROM users WHERE id=? AND role='driver' AND active=1 AND approval_status='approved'",
     )
-      .bind(...(actor.role === 'admin' ? [feeId] : [feeId, actor.id]))
-      .first<{
+      .bind(driverId)
+      .first();
+    if (!driver)
+      return Response.json(
+        { error: 'Choose an active approved driver.' },
+        { status: 400 },
+      );
+    const outstanding = await env.DB.prepare(
+      `SELECT f.id, f.trip_id AS tripId, f.parent_id AS parentId,
+       f.child_id AS childId, f.amount, f.service_date AS serviceDate,
+       COALESCE((SELECT SUM(amount) FROM payments WHERE fee_id=f.id),0) AS paid
+       FROM fees f
+       WHERE f.parent_id=? AND f.driver_id=? AND f.status IN ('due','part_paid')
+       ORDER BY f.service_date, f.id`,
+    )
+      .bind(parentId, driverId)
+      .all<{
         id: number;
         tripId: number;
         parentId: number;
         childId: number;
         amount: number;
         paid: number;
+        serviceDate: string;
       }>();
-    const amount = Number(body.amount);
-    if (!fee || !amount || amount <= 0 || amount > fee.amount - fee.paid)
+    const totalDueInCents = outstanding.results.reduce(
+      (sum, fee) =>
+        sum + Math.max(0, Math.round((fee.amount - fee.paid) * 100)),
+      0,
+    );
+    if (!outstanding.results.length || amountInCents > totalDueInCents)
       return Response.json(
-        { error: 'Enter an amount no greater than the remaining balance.' },
+        {
+          error: `Enter an amount no greater than the outstanding balance of ${(totalDueInCents / 100).toFixed(2)} EUR.`,
+        },
         { status: 400 },
       );
     const now = Date.now();
-    const nextPaid = Number(fee.paid) + amount;
-    const nextStatus = nextPaid >= Number(fee.amount) ? 'paid' : 'part_paid';
-    await env.DB.batch([
-      env.DB.prepare(
-        'INSERT INTO payments (trip_id,fee_id,child_id,parent_id,received_by_driver_id,amount,received_at,note) VALUES (?,?,?,?,?,?,?,?)',
-      ).bind(
-        fee.tripId,
-        fee.id,
-        fee.childId,
-        fee.parentId,
-        actor.id,
-        amount,
-        now,
-        body.note?.trim() || null,
-      ),
-      env.DB.prepare('UPDATE fees SET status=?,updated_at=? WHERE id=?').bind(
-        nextStatus,
-        now,
-        fee.id,
-      ),
-      env.DB.prepare(
-        "INSERT INTO audit_events (actor_user_id,entity_type,entity_id,action,details_json,created_at) VALUES (?,'fee',?,'payment_received',?,?)",
-      ).bind(actor.id, fee.id, JSON.stringify({ amount }), now),
+    let remainingInCents = amountInCents;
+    const statements = [];
+    let allocations = 0;
+    for (const fee of outstanding.results) {
+      if (remainingInCents <= 0) break;
+      const feeDueInCents = Math.max(
+        0,
+        Math.round((fee.amount - fee.paid) * 100),
+      );
+      const allocatedInCents = Math.min(remainingInCents, feeDueInCents);
+      if (!allocatedInCents) continue;
+      const allocated = allocatedInCents / 100;
+      const nextStatus =
+        allocatedInCents >= feeDueInCents ? 'paid' : 'part_paid';
+      statements.push(
+        env.DB.prepare(
+          'INSERT INTO payments (trip_id,fee_id,child_id,parent_id,received_by_driver_id,amount,received_at,note) VALUES (?,?,?,?,?,?,?,?)',
+        ).bind(
+          fee.tripId,
+          fee.id,
+          fee.childId,
+          fee.parentId,
+          driverId,
+          allocated,
+          now,
+          body.note?.trim() || null,
+        ),
+        env.DB.prepare('UPDATE fees SET status=?,updated_at=? WHERE id=?').bind(
+          nextStatus,
+          now,
+          fee.id,
+        ),
+        env.DB.prepare(
+          "INSERT INTO audit_events (actor_user_id,entity_type,entity_id,action,details_json,created_at) VALUES (?,'fee',?,'payment_received',?,?)",
+        ).bind(
+          actor.id,
+          fee.id,
+          JSON.stringify({
+            amount: allocated,
+            receiptAmount: amountInCents / 100,
+            receivedByDriverId: driverId,
+          }),
+          now,
+        ),
+      );
+      allocations += 1;
+      remainingInCents -= allocatedInCents;
+    }
+    const firstFee = outstanding.results[0];
+    statements.push(
       env.DB.prepare(
         "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Payment received',?,'delivered',?)",
       ).bind(
-        fee.parentId,
-        fee.tripId,
-        `${amount.toFixed(2)} EUR was recorded against your child’s trip.`,
+        parentId,
+        firstFee.tripId,
+        `${(amountInCents / 100).toFixed(2)} EUR was recorded against your outstanding trip fees.`,
         now,
       ),
-    ]);
-    return Response.json({ paid: nextPaid, balance: fee.amount - nextPaid });
+    );
+    await env.DB.batch(statements);
+    return Response.json({
+      received: amountInCents / 100,
+      balance: (totalDueInCents - amountInCents) / 100,
+      allocations,
+    });
   } catch (error) {
     return jsonError(error);
   }
