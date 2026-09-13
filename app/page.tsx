@@ -276,6 +276,7 @@ export default function HomePage() {
     patch: Partial<Trip>,
     message: string,
     legDirection?: 'school' | 'home',
+    selectedDriverId?: number,
   ) => {
     const trip = trips.find((item) => item.id === id);
     if (!trip) return;
@@ -286,15 +287,15 @@ export default function HomePage() {
           : patch.status === 'declined'
             ? 'decline'
             : 'reassign';
-      const targetDriverId = catalog.drivers.find(
-        (driver) => driver.fullName === patch.driver,
-      )?.id;
+      const targetDriverId =
+        selectedDriverId ??
+        catalog.drivers.find((driver) => driver.fullName === patch.driver)?.id;
       const legs = legDirection
         ? [legDirection]
         : trip.direction === 'both'
           ? ['school', 'home']
           : [trip.direction];
-      await Promise.all(
+      const responses = await Promise.all(
         legs.map((legDirection) =>
           fetch(`/api/trips/${id}`, {
             method: 'PATCH',
@@ -303,6 +304,12 @@ export default function HomePage() {
           }),
         ),
       );
+      const failed = responses.find((response) => !response.ok);
+      if (failed) {
+        const result = (await failed.json()) as { error?: string };
+        notify(result.error ?? 'This trip could not be updated.');
+        return;
+      }
     }
     await loadApp();
     notify(message);
@@ -421,6 +428,7 @@ export default function HomePage() {
             (activeSection === 'dashboard' && role === 'driver') ? (
             <DriverDashboard
               trips={trips}
+              driverId={session.id}
               driverName={session.fullName ?? 'driver'}
               drivers={catalog.drivers}
               updateTrip={updateTrip}
@@ -2322,11 +2330,13 @@ function ParentDashboard({
 
 function DriverDashboard({
   trips,
+  driverId,
   driverName,
   drivers,
   updateTrip,
 }: {
   trips: Trip[];
+  driverId?: number;
   driverName: string;
   drivers: Catalog['drivers'];
   updateTrip: (
@@ -2334,8 +2344,12 @@ function DriverDashboard({
     patch: Partial<Trip>,
     message: string,
     legDirection?: 'school' | 'home',
+    selectedDriverId?: number,
   ) => void;
 }) {
+  const [transferTargets, setTransferTargets] = useState<
+    Record<string, number | undefined>
+  >({});
   const driverTrips = trips.filter((trip) => trip.schoolMine || trip.homeMine);
   const active = driverTrips.filter((trip) => trip.status !== 'completed');
   const due = active.reduce((sum, trip) => sum + trip.total - trip.paid, 0);
@@ -2432,8 +2446,12 @@ function DriverDashboard({
                     .map((leg) => {
                       const legStatus =
                         leg === 'school' ? trip.schoolStatus : trip.homeStatus;
-                      const replacement = drivers.find(
-                        (driver) => driver.fullName !== driverName,
+                      const transferKey = `${trip.id}-${leg}`;
+                      const replacementDrivers = drivers.filter(
+                        (driver) => driver.id !== driverId,
+                      );
+                      const selectedReplacement = replacementDrivers.find(
+                        (driver) => driver.id === transferTargets[transferKey],
                       );
                       return (
                         <div
@@ -2473,23 +2491,53 @@ function DriverDashboard({
                               </button>
                             </>
                           )}
-                          {replacement && legStatus !== 'completed' && (
-                            <button
-                              onClick={() =>
-                                updateTrip(
-                                  trip.id,
-                                  {
-                                    status: 'transferred',
-                                    driver: replacement.fullName,
-                                  },
-                                  `Trip transferred to ${replacement.fullName}.`,
-                                  leg,
-                                )
-                              }
-                              className="action-btn border border-[#ded5bd] bg-white"
-                            >
-                              <ArrowRightLeft className="size-4" /> Transfer
-                            </button>
+                          {legStatus !== 'completed' && (
+                            <div className="flex min-w-0 flex-1 flex-wrap gap-2 sm:flex-nowrap">
+                              <select
+                                aria-label={`New driver for ${directionStyle[leg].short}`}
+                                value={transferTargets[transferKey] ?? ''}
+                                disabled={!replacementDrivers.length}
+                                onChange={(event) =>
+                                  setTransferTargets((current) => ({
+                                    ...current,
+                                    [transferKey]:
+                                      Number(event.target.value) || undefined,
+                                  }))
+                                }
+                                className="form-control min-w-[170px] flex-1"
+                              >
+                                <option value="">
+                                  {replacementDrivers.length
+                                    ? 'Choose new driver'
+                                    : 'No other driver available'}
+                                </option>
+                                {replacementDrivers.map((driver) => (
+                                  <option key={driver.id} value={driver.id}>
+                                    {driver.fullName}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                disabled={!selectedReplacement}
+                                onClick={() => {
+                                  if (!selectedReplacement) return;
+                                  updateTrip(
+                                    trip.id,
+                                    {
+                                      status: 'transferred',
+                                      driver: selectedReplacement.fullName,
+                                    },
+                                    `Trip transferred to ${selectedReplacement.fullName}.`,
+                                    leg,
+                                    selectedReplacement.id,
+                                  );
+                                }}
+                                className="action-btn border border-[#ded5bd] bg-white disabled:cursor-not-allowed disabled:opacity-45"
+                              >
+                                <ArrowRightLeft className="size-4" /> Transfer
+                              </button>
+                            </div>
                           )}
                         </div>
                       );
