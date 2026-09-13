@@ -328,6 +328,16 @@ export async function PATCH(
           .bind(now, tripId, legDirection)
           .run();
     } else if (['transfer', 'reassign'].includes(action)) {
+      if (action === 'reassign' && actor.role !== 'admin')
+        return Response.json(
+          { error: 'Only an administrator can manually reassign a trip.' },
+          { status: 403 },
+        );
+      if (action === 'transfer' && actor.role !== 'driver')
+        return Response.json(
+          { error: 'Only the assigned driver can transfer this trip.' },
+          { status: 403 },
+        );
       const target = Number(body.targetDriverId);
       if (!target || !['school', 'home'].includes(legDirection))
         return Response.json(
@@ -344,21 +354,59 @@ export async function PATCH(
           { error: 'Choose an active approved driver.' },
           { status: 400 },
         );
-      const transferStatement = env.DB.prepare(
-        `UPDATE trip_legs SET assigned_driver_id=?,status='awaiting',updated_at=?
-         WHERE trip_id=? AND direction=? AND status IN ('awaiting','accepted')${actor.role === 'driver' ? ' AND assigned_driver_id=?' : ''}`,
-      );
+      if (action === 'reassign') {
+        const paid = await env.DB.prepare(
+          'SELECT id FROM payments WHERE trip_id=? LIMIT 1',
+        )
+          .bind(tripId)
+          .first();
+        if (paid)
+          return Response.json(
+            {
+              error:
+                'This trip cannot be reassigned because a payment has already been recorded.',
+            },
+            { status: 409 },
+          );
+        const accepted = await env.DB.prepare(
+          "SELECT id FROM trip_legs WHERE trip_id=? AND status IN ('accepted','completed') LIMIT 1",
+        )
+          .bind(tripId)
+          .first();
+        if (accepted)
+          return Response.json(
+            {
+              error:
+                'This trip cannot be reassigned after a driver accepts it.',
+            },
+            { status: 409 },
+          );
+      }
       const transferResult =
-        actor.role === 'driver'
-          ? await transferStatement
-              .bind(target, now, tripId, legDirection, actor.id)
+        action === 'transfer'
+          ? await env.DB.prepare(
+              `UPDATE trip_legs SET assigned_driver_id=?,status='awaiting',updated_at=?
+               WHERE trip_id=? AND direction=? AND status IN ('awaiting','accepted') AND assigned_driver_id=? AND assigned_driver_id!=?`,
+            )
+              .bind(target, now, tripId, legDirection, actor.id, target)
               .run()
-          : await transferStatement
-              .bind(target, now, tripId, legDirection)
+          : await env.DB.prepare(
+              `UPDATE trip_legs SET assigned_driver_id=?,status='awaiting',updated_at=?
+               WHERE trip_id=? AND direction=? AND status IN ('awaiting','declined')
+               AND (assigned_driver_id IS NULL OR assigned_driver_id!=?)
+               AND NOT EXISTS (SELECT 1 FROM payments WHERE payments.trip_id=?)
+               AND NOT EXISTS (SELECT 1 FROM trip_legs locked WHERE locked.trip_id=? AND locked.status IN ('accepted','completed'))`,
+            )
+              .bind(target, now, tripId, legDirection, target, tripId, tripId)
               .run();
       if (!transferResult.meta.changes)
         return Response.json(
-          { error: 'Only the assigned driver can transfer this trip.' },
+          {
+            error:
+              action === 'reassign'
+                ? 'Only an unpaid pending or declined trip can be reassigned to a new driver.'
+                : 'Only the assigned driver can transfer this trip to a different driver.',
+          },
           { status: 409 },
         );
       await env.DB.prepare(

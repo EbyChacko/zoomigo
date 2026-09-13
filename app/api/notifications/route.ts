@@ -8,22 +8,70 @@ export async function GET() {
       'SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50',
     )
       .bind(user.id)
-      .all();
-    return Response.json(result.results);
+      .all<{
+        id: number;
+        trip_id: number | null;
+        title: string;
+        body: string;
+        status: string;
+        created_at: number;
+      }>();
+    const targetSection = (
+      title: string,
+      body: string,
+      tripId?: number | null,
+    ) => {
+      const content = `${title} ${body}`;
+      if (/payment|fee/i.test(content)) return 'fees-payments';
+      if (/signup/i.test(content)) return 'admin-dashboard';
+      if (/account/i.test(content)) return 'account';
+      if (tripId || /trip|driver|route/i.test(content))
+        return user.role === 'driver'
+          ? 'driver-trips'
+          : user.role === 'admin'
+            ? 'admin-dashboard'
+            : 'parent-booking';
+      return 'dashboard';
+    };
+    return Response.json(
+      result.results.map((row) => ({
+        ...row,
+        targetSection: targetSection(
+          row.title,
+          row.body,
+          Number(row.trip_id) || null,
+        ),
+      })),
+    );
   } catch (error) {
     return jsonError(error);
   }
 }
 
-export async function PATCH() {
+export async function PATCH(request: Request) {
   try {
     const user = await requireAppUser();
-    await env.DB.prepare(
-      "UPDATE notifications SET status = 'read', read_at = ? WHERE user_id = ? AND status != 'read'",
+    const body = (await request.json().catch(() => ({}))) as { id?: number };
+    const now = Date.now();
+    if (body.id) {
+      await env.DB.prepare(
+        "UPDATE notifications SET status = 'read', read_at = ? WHERE id = ? AND user_id = ? AND status != 'read'",
+      )
+        .bind(now, body.id, user.id)
+        .run();
+    } else {
+      await env.DB.prepare(
+        "UPDATE notifications SET status = 'read', read_at = ? WHERE user_id = ? AND status != 'read'",
+      )
+        .bind(now, user.id)
+        .run();
+    }
+    const remaining = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND status != 'read'",
     )
-      .bind(Date.now(), user.id)
-      .run();
-    return Response.json({ ok: true });
+      .bind(user.id)
+      .first<{ count: number }>();
+    return Response.json({ ok: true, unread: Number(remaining?.count ?? 0) });
   } catch (error) {
     return jsonError(error);
   }
