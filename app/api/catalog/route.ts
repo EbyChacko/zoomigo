@@ -4,13 +4,18 @@ import { jsonError, requireAppUser } from '@/lib/server-auth';
 export async function GET() {
   try {
     const user = await requireAppUser();
-    const [schools, drivers, children] = await Promise.all([
+    const [schools, drivers, parents, children] = await Promise.all([
       env.DB.prepare(
         'SELECT id, name, address, eircode, opens_at AS opensAt, closes_at AS closesAt FROM schools WHERE active = 1 ORDER BY name',
       ).all(),
       env.DB.prepare(
         "SELECT id, full_name AS fullName, phone, address FROM users WHERE role = 'driver' AND active = 1 AND approval_status = 'approved' ORDER BY full_name",
       ).all(),
+      user.role === 'admin'
+        ? env.DB.prepare(
+            "SELECT id, full_name AS fullName, role FROM users WHERE role IN ('parent', 'driver') AND active = 1 AND approval_status = 'approved' ORDER BY full_name",
+          ).all()
+        : Promise.resolve({ results: [] }),
       user.role === 'parent' || user.role === 'driver'
         ? env.DB.prepare(
             `SELECT c.id, c.parent_id AS parentId, c.school_id AS schoolId,
@@ -48,6 +53,7 @@ export async function GET() {
     return Response.json({
       schools: schools.results,
       drivers: drivers.results,
+      parents: parents.results,
       children: children.results,
     });
   } catch (error) {

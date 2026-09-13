@@ -90,7 +90,7 @@ export async function POST(request: Request) {
 
     if (actor.role === 'admin') {
       const parent = await env.DB.prepare(
-        "SELECT id FROM users WHERE id = ? AND role IN ('parent', 'driver') AND active = 1",
+        "SELECT id FROM users WHERE id = ? AND role IN ('parent', 'driver') AND active = 1 AND approval_status = 'approved'",
       )
         .bind(parentId)
         .first();

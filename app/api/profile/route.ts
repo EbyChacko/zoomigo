@@ -1,7 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { getChatGPTUser } from '@/app/chatgpt-auth';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
-import { ensureDemoData } from '@/lib/seed';
 
 export async function GET() {
   try {
@@ -13,7 +12,6 @@ export async function GET() {
     ).first<{ count: number }>();
     if (Number(count?.count ?? 0) === 0) {
       const admin = await requireAppUser();
-      await ensureDemoData(admin.id);
       return Response.json({ ...admin, status: 'approved' });
     }
     const user = await env.DB.prepare(
@@ -27,8 +25,6 @@ export async function GET() {
         email: identity.email,
         fullName: identity.fullName ?? identity.email,
       });
-    if (user.role === 'admin' && user.active)
-      await ensureDemoData(Number(user.id));
     return Response.json({ ...user, status: user.approvalStatus });
   } catch (error) {
     return jsonError(error);

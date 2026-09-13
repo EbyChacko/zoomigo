@@ -59,8 +59,16 @@ type Session = {
   emailVerifiedAt?: number | null;
 };
 type Catalog = {
-  schools: { id: number; name: string }[];
+  schools: {
+    id: number;
+    name: string;
+    address?: string;
+    eircode?: string;
+    opensAt?: string;
+    closesAt?: string;
+  }[];
   drivers: { id: number; fullName: string }[];
+  parents: { id: number; fullName: string; role: 'parent' | 'driver' }[];
   children: ChildProfile[];
 };
 
@@ -190,6 +198,7 @@ export default function HomePage() {
   const [catalog, setCatalog] = useState<Catalog>({
     schools: [],
     drivers: [],
+    parents: [],
     children: [],
   });
   const [driverFees, setDriverFees] = useState<FeeData>({
@@ -202,7 +211,7 @@ export default function HomePage() {
   });
   const [price, setPrice] = useState(5);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [unread, setUnread] = useState(3);
+  const [unread, setUnread] = useState(0);
   const [mobileNav, setMobileNav] = useState(false);
   const [toast, setToast] = useState('');
   const [activeSection, setActiveSection] = useState('dashboard');
@@ -231,6 +240,13 @@ export default function HomePage() {
       }
       if (parentFeeResponse?.ok)
         setParentFees((await parentFeeResponse.json()) as FeeData);
+      const notificationResponse = await fetch('/api/notifications');
+      if (notificationResponse.ok) {
+        const items = (await notificationResponse.json()) as {
+          status: string;
+        }[];
+        setUnread(items.filter((item) => item.status !== 'read').length);
+      }
     }
   };
 
@@ -362,6 +378,7 @@ export default function HomePage() {
           ) : activeSection === 'parent-children' ? (
             <ChildrenDashboard
               children={catalog.children}
+              parents={catalog.parents}
               session={session}
               onSaved={loadApp}
               notify={notify}
@@ -401,6 +418,7 @@ export default function HomePage() {
           ) : (
             <AdminDashboard
               trips={trips}
+              catalog={catalog}
               price={price}
               setPrice={setPrice}
               updateTrip={updateTrip}
@@ -413,8 +431,8 @@ export default function HomePage() {
       </div>
       {notificationsOpen && (
         <NotificationPanel
-          role={role}
           onClose={() => setNotificationsOpen(false)}
+          onRead={() => setUnread(0)}
         />
       )}
       {toast && (
@@ -1180,7 +1198,12 @@ function TomorrowCard({
         </div>
         <div className="flex w-full min-w-0 items-center gap-3 rounded-2xl bg-white p-3 text-[#25331f] shadow-xl md:w-auto md:min-w-[240px]">
           <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#ffe38a] text-base font-bold text-[#173d25]">
-            {accountRole === 'driver' ? 'AM' : 'JO'}
+            {(accountRole === 'driver' ? trip.parent : trip.driver)
+              .split(' ')
+              .map((part) => part[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase() || 'ZM'}
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold uppercase tracking-wider text-[#52714f]">
@@ -1194,7 +1217,7 @@ function TomorrowCard({
             <p className="text-xs text-[#6b7465]">
               {accountRole === 'driver'
                 ? trip.school
-                : 'Toyota Prius • 08-D-2145'}
+                : directionStyle[trip.direction].label}
             </p>
           </div>
           <ChevronRight className="size-4 text-[#83917a]" />
@@ -1206,11 +1229,13 @@ function TomorrowCard({
 
 function ChildrenDashboard({
   children,
+  parents,
   session,
   onSaved,
   notify,
 }: {
   children: ChildProfile[];
+  parents: Catalog['parents'];
   session: Session;
   onSaved: () => Promise<void>;
   notify: (message: string) => void;
@@ -1249,22 +1274,20 @@ function ChildrenDashboard({
         title="Kids details"
         subtitle="Save each child’s school and travel details once, then select them when booking."
         side={
-          session.role !== 'admin' ? (
-            <button
-              type="button"
-              className="action-btn bg-[#FF6B2C] text-white"
-              onClick={() => setShowForm((value) => !value)}
-            >
-              <Plus className="size-4" />{' '}
-              {showForm ? 'Close form' : 'Add a child'}
-            </button>
-          ) : undefined
+          <button
+            type="button"
+            className="action-btn bg-[#FF6B2C] text-white"
+            onClick={() => setShowForm((value) => !value)}
+          >
+            <Plus className="size-4" />{' '}
+            {showForm ? 'Close form' : 'Add student'}
+          </button>
         }
       />
-      {showForm && session.role !== 'admin' && (
+      {showForm && (
         <Card className="mb-5">
           <CardHeading
-            title="New child profile"
+            title="New student profile"
             subtitle="Fields marked with * are required. Photos can be JPG, PNG or WebP up to 4 MB."
           />
           <form
@@ -1272,6 +1295,33 @@ function ChildrenDashboard({
             className="mt-4 grid gap-3 md:grid-cols-2"
             encType="multipart/form-data"
           >
+            {session.role === 'admin' && (
+              <div className="md:col-span-2">
+                <Field label="Parent account *">
+                  <select
+                    name="parentId"
+                    required
+                    defaultValue=""
+                    className="form-control"
+                  >
+                    <option value="" disabled>
+                      Select an approved parent or driver
+                    </option>
+                    {parents.map((parent) => (
+                      <option key={parent.id} value={parent.id}>
+                        {parent.fullName} · {parent.role}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {!parents.length && (
+                  <p className="mt-2 text-sm font-bold text-[#a43f30]">
+                    Approve or create a parent or driver account before adding a
+                    student.
+                  </p>
+                )}
+              </div>
+            )}
             <Field label="Full name *">
               <input
                 name="fullName"
@@ -1381,18 +1431,17 @@ function ChildrenDashboard({
               />
             </Field>
             <div className="md:col-span-2">
-              <PrimaryButton onClick={() => undefined} disabled={saving}>
-                {saving ? 'Saving child…' : 'Save child profile'}
+              <PrimaryButton
+                onClick={() => undefined}
+                disabled={
+                  saving || (session.role === 'admin' && !parents.length)
+                }
+              >
+                {saving ? 'Saving student…' : 'Save student profile'}
               </PrimaryButton>
             </div>
           </form>
         </Card>
-      )}
-      {session.role === 'admin' && (
-        <p className="mb-4 rounded-xl border border-[#6C4BD3]/25 bg-[#6C4BD3]/10 p-3 text-sm font-bold text-[#202A44]">
-          Admin view: all child records are shown. Parent-owned records are
-          created from the relevant parent or driver account.
-        </p>
       )}
       {children.length ? (
         <div className="grid gap-4 md:grid-cols-2">
@@ -2166,6 +2215,15 @@ function DriverDashboard({
 }) {
   const active = trips.filter((trip) => trip.status !== 'completed');
   const due = active.reduce((sum, trip) => sum + trip.total - trip.paid, 0);
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin',
+  }).format(new Date());
+  const todayLegs = trips
+    .filter((trip) => trip.serviceDate === today)
+    .reduce((count, trip) => count + (trip.direction === 'both' ? 2 : 1), 0);
+  const completedLegs = trips
+    .filter((trip) => trip.status === 'completed')
+    .reduce((count, trip) => count + (trip.direction === 'both' ? 2 : 1), 0);
   return (
     <>
       <PageTitle
@@ -2180,7 +2238,12 @@ function DriverDashboard({
       />
       {active[0] && <TomorrowCard accountRole="driver" trip={active[0]} />}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Today’s legs" value="4" icon={Route} tone="yellow" />
+        <Stat
+          label="Today’s legs"
+          value={String(todayLegs)}
+          icon={Route}
+          tone="yellow"
+        />
         <Stat
           label="Pending requests"
           value={String(active.filter((t) => t.status === 'awaiting').length)}
@@ -2188,8 +2251,8 @@ function DriverDashboard({
           tone="orange"
         />
         <Stat
-          label="Completed this week"
-          value="12"
+          label="Completed trips"
+          value={String(completedLegs)}
           icon={CheckCircle2}
           tone="green"
         />
@@ -2374,6 +2437,7 @@ function DriverDashboard({
 
 function AdminDashboard({
   trips,
+  catalog,
   price,
   setPrice,
   updateTrip,
@@ -2381,6 +2445,7 @@ function AdminDashboard({
   onOpenParent,
 }: {
   trips: Trip[];
+  catalog: Catalog;
   price: number;
   setPrice: (n: number) => void;
   updateTrip: (id: number, patch: Partial<Trip>, message: string) => void;
@@ -2405,10 +2470,10 @@ function AdminDashboard({
   const [accountType, setAccountType] = useState<'parent' | 'driver'>('parent');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [schoolId, setSchoolId] = useState(1);
-  const [accountCount, setAccountCount] = useState(42);
+  const [schoolId, setSchoolId] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [tripSearch, setTripSearch] = useState('');
+  const activeSchoolId = schoolId || catalog.schools[0]?.id || 0;
   const unpaid = trips.reduce((sum, t) => sum + t.total - t.paid, 0);
   const filteredTrips = tripSearch
     ? trips.filter((trip) =>
@@ -2454,7 +2519,7 @@ function AdminDashboard({
         fullName: name,
         email,
         role: accountType,
-        schoolIds: [schoolId],
+        schoolIds: activeSchoolId ? [activeSchoolId] : [],
       }),
     });
     if (!response.ok)
@@ -2462,7 +2527,6 @@ function AdminDashboard({
         ((await response.json()) as { error?: string }).error ??
           'Could not create this account.',
       );
-    setAccountCount((n) => n + 1);
     setName('');
     setEmail('');
     await loadAccounts();
@@ -2471,10 +2535,12 @@ function AdminDashboard({
     );
   };
   const savePrice = async () => {
+    if (!activeSchoolId)
+      return notify('Add a school before setting its fare.');
     const response = await fetch('/api/admin/pricing', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ schoolId, price }),
+      body: JSON.stringify({ schoolId: activeSchoolId, price }),
     });
     if (response.ok) notify(`Default fare updated to ${euro.format(price)}.`);
     else
@@ -2561,14 +2627,25 @@ function AdminDashboard({
       <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-5">
         <Stat
           label="Trips this week"
-          value={String(trips.length + 84)}
+          value={String(trips.length)}
           icon={CarFront}
           tone="yellow"
         />
-        <Stat label="Active drivers" value="12" icon={Users} tone="green" />
+        <Stat
+          label="Active drivers"
+          value={String(
+            accounts.filter(
+              (account) => account.role === 'driver' && account.active,
+            ).length,
+          )}
+          icon={Users}
+          tone="green"
+        />
         <Stat
           label="Parent accounts"
-          value={String(accountCount)}
+          value={String(
+            accounts.filter((account) => account.role === 'parent').length,
+          )}
           icon={ShieldCheck}
           tone="blue"
         />
@@ -2580,7 +2657,7 @@ function AdminDashboard({
         />
         <Stat
           label="Outstanding"
-          value={euro.format(unpaid + 385)}
+          value={euro.format(unpaid)}
           icon={WalletCards}
           tone="red"
         />
@@ -2740,12 +2817,18 @@ function AdminDashboard({
               <AdminTripCard
                 key={trip.id}
                 trip={trip}
-                onReassign={() =>
-                  updateTrip(
-                    trip.id,
-                    { driver: 'Luca Rossi', status: 'transferred' },
-                    'Trip manually reassigned to Luca Rossi.',
-                  )
+                onReassign={
+                  catalog.drivers[0]
+                    ? () =>
+                        updateTrip(
+                          trip.id,
+                          {
+                            driver: catalog.drivers[0].fullName,
+                            status: 'transferred',
+                          },
+                          `Trip manually reassigned to ${catalog.drivers[0].fullName}.`,
+                        )
+                    : undefined
                 }
               />
             ))}
@@ -2794,13 +2877,24 @@ function AdminDashboard({
                     <td className="py-3 pl-3">
                       <button
                         aria-label="Trip actions"
-                        onClick={() =>
-                          updateTrip(
-                            trip.id,
-                            { driver: 'Luca Rossi', status: 'transferred' },
-                            'Trip manually reassigned to Luca Rossi.',
-                          )
+                        disabled={!catalog.drivers[0]}
+                        title={
+                          catalog.drivers[0]
+                            ? `Reassign to ${catalog.drivers[0].fullName}`
+                            : 'No approved drivers available'
                         }
+                        onClick={() => {
+                          const driver = catalog.drivers[0];
+                          if (driver)
+                              updateTrip(
+                              trip.id,
+                              {
+                                driver: driver.fullName,
+                                status: 'transferred',
+                              },
+                              `Trip manually reassigned to ${driver.fullName}.`,
+                            );
+                        }}
                         className="grid size-11 place-items-center rounded-xl transition-colors hover:bg-muted"
                       >
                         <MoreHorizontal className="size-4" />
@@ -2840,7 +2934,7 @@ function AdminDashboard({
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Nora Doyle"
+                  placeholder="Enter full name"
                   className="form-control"
                 />
               </Field>
@@ -2861,13 +2955,19 @@ function AdminDashboard({
                 }
               >
                 <select
-                  value={schoolId}
+                  value={activeSchoolId}
                   onChange={(event) => setSchoolId(Number(event.target.value))}
                   className="form-control"
+                  disabled={!catalog.schools.length}
                 >
-                  <option value="1">St. Brigid’s Primary</option>
-                  <option value="2">Gaelscoil na Mara</option>
-                  <option value="3">Oakwood Community School</option>
+                  {!catalog.schools.length && (
+                    <option value="0">No schools added</option>
+                  )}
+                  {catalog.schools.map((school) => (
+                    <option key={school.id} value={school.id}>
+                      {school.name}
+                    </option>
+                  ))}
                 </select>
               </Field>
             </div>
@@ -2915,15 +3015,14 @@ function AdminDashboard({
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Card>
-          <CardHeading title="Schools" subtitle="3 active locations" />
+          <CardHeading
+            title="Schools"
+            subtitle={`${catalog.schools.length} active ${catalog.schools.length === 1 ? 'location' : 'locations'}`}
+          />
           <div className="mt-4 space-y-3">
-            {[
-              'St. Brigid’s Primary',
-              'Gaelscoil na Mara',
-              'Oakwood Community School',
-            ].map((school, i) => (
+            {catalog.schools.map((school) => (
               <div
-                key={school}
+                key={school.id}
                 className="flex items-center justify-between gap-3 rounded-xl bg-[#faf7ec] p-3"
               >
                 <div className="flex items-center gap-3">
@@ -2931,15 +3030,23 @@ function AdminDashboard({
                     <School className="size-4 text-[#2f6d3a]" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-black">{school}</p>
+                    <p className="text-sm font-black">{school.name}</p>
                     <p className="text-wrap-safe text-xs text-muted-foreground">
-                      {i === 1 ? '08:30–15:00' : '08:45–14:35'} · Europe/Dublin
+                      {school.opensAt && school.closesAt
+                        ? `${school.opensAt}–${school.closesAt}`
+                        : 'Hours not set'}{' '}
+                      · Europe/Dublin
                     </p>
                   </div>
                 </div>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </div>
             ))}
+            {!catalog.schools.length && (
+              <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
+                No schools have been added yet.
+              </p>
+            )}
           </div>
         </Card>
         <Card>
@@ -2947,36 +3054,10 @@ function AdminDashboard({
             title="Recent audit activity"
             subtitle="A traceable record of every important change."
           />
-          <div className="mt-4 space-y-4">
-            {[
-              [
-                'Payment received',
-                'Jamie marked €10.00 received from Aoife Murphy',
-                '8 min ago',
-              ],
-              [
-                'Driver transfer',
-                'Trip #1042 transferred from Jamie to Luca',
-                '42 min ago',
-              ],
-              [
-                'Pricing updated',
-                'Admin changed Gaelscoil na Mara fare to €6.00',
-                'Yesterday',
-              ],
-            ].map(([title, body, time]) => (
-              <div key={title} className="flex gap-3">
-                <span className="mt-1 size-2 shrink-0 rounded-full bg-[#70a855]" />
-                <div className="flex-1">
-                  <p className="text-sm font-black">{title}</p>
-                  <p className="text-xs text-muted-foreground">{body}</p>
-                </div>
-                <span className="text-sm font-bold text-muted-foreground">
-                  {time}
-                </span>
-              </div>
-            ))}
-          </div>
+          <p className="mt-4 rounded-xl bg-muted p-4 text-sm text-muted-foreground">
+            No audit activity to display yet. New account, booking, transfer and
+            payment changes will be recorded here.
+          </p>
         </Card>
       </div>
     </>
@@ -2988,7 +3069,7 @@ function AdminTripCard({
   onReassign,
 }: {
   trip: Trip;
-  onReassign: () => void;
+  onReassign?: () => void;
 }) {
   return (
     <article className="rounded-2xl border border-[#eee4cd] bg-white/80 p-4">
@@ -3024,6 +3105,10 @@ function AdminTripCard({
           <button
             type="button"
             onClick={onReassign}
+            disabled={!onReassign}
+            title={
+              onReassign ? 'Reassign trip' : 'No approved drivers available'
+            }
             className="action-btn border border-[#dfd5bc] bg-white px-3"
           >
             <ArrowRightLeft className="size-4" />
@@ -3036,62 +3121,39 @@ function AdminTripCard({
 }
 
 function NotificationPanel({
-  role,
   onClose,
+  onRead,
 }: {
-  role: Role;
   onClose: () => void;
+  onRead: () => void;
 }) {
-  const content =
-    role === 'driver'
-      ? [
-          [
-            'New trip request',
-            'Rían Kelly · Mon 14 Sep at 08:10',
-            'In-app alert',
-          ],
-          [
-            'Payment reminder',
-            '€20.00 is still due from David Byrne',
-            '25 min ago',
-          ],
-          ['Route updated', 'Tomorrow’s pickup order has changed', '1 hr ago'],
-        ]
-      : role === 'admin'
-        ? [
-            [
-              'Driver unavailable',
-              'Jamie declined trip #1048',
-              'Needs attention',
-            ],
-            [
-              'New account active',
-              'Parent invite accepted by Siobhán Kelly',
-              '18 min ago',
-            ],
-            [
-              'Payment received',
-              '€10.00 recorded by Jamie O’Connor',
-              '42 min ago',
-            ],
-          ]
-        : [
-            [
-              'Driver confirmed',
-              'Jamie O’Connor accepted tomorrow’s trip',
-              'Just now',
-            ],
-            [
-              'Payment received',
-              'Your €10.00 payment has been recorded',
-              '18 min ago',
-            ],
-            [
-              'Trip transferred',
-              'Tuesday’s driver is now Luca Rossi',
-              'Yesterday',
-            ],
-          ];
+  const [content, setContent] = useState<
+    {
+      id: number;
+      title: string;
+      body: string;
+      status: string;
+      created_at: number;
+    }[]
+  >([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    void fetch('/api/notifications')
+      .then(async (response) => {
+        if (response.ok) setContent(await response.json());
+      })
+      .catch(() => undefined)
+      .finally(() => setLoading(false));
+  }, []);
+
+  const markAllRead = async () => {
+    const response = await fetch('/api/notifications', { method: 'PATCH' });
+    if (response.ok) {
+      setContent((items) => items.map((item) => ({ ...item, status: 'read' })));
+      onRead();
+    }
+  };
   return (
     <>
       <button
@@ -3115,39 +3177,57 @@ function NotificationPanel({
             <X className="size-4" />
           </button>
         </div>
-        <button className="mt-4 text-xs font-extrabold text-[#2f6d3a]">
+        <button
+          type="button"
+          onClick={markAllRead}
+          disabled={!content.some((item) => item.status !== 'read')}
+          className="mt-4 text-xs font-extrabold text-[#2f6d3a] disabled:opacity-45"
+        >
           Mark all as read
         </button>
         <div className="mt-5 space-y-3">
-          {content.map(([title, body, time], i) => (
+          {content.map((item) => (
             <article
-              key={title}
-              className={`rounded-2xl border p-4 ${i === 0 ? 'border-[#c8ddaF] bg-[#f2f9e9]' : 'border-[#eadfbd] bg-white'}`}
+              key={item.id}
+              className={`rounded-2xl border p-4 ${item.status !== 'read' ? 'border-[#c8ddaF] bg-[#f2f9e9]' : 'border-[#eadfbd] bg-white'}`}
             >
               <div className="flex gap-3">
                 <span
-                  className={`grid size-10 shrink-0 place-items-center rounded-xl ${i === 0 ? 'bg-[#dcefc9] text-[#2f6d3a]' : 'bg-[#f6efdc] text-[#796e51]'}`}
+                  className={`grid size-10 shrink-0 place-items-center rounded-xl ${item.status !== 'read' ? 'bg-[#dcefc9] text-[#2f6d3a]' : 'bg-[#f6efdc] text-[#796e51]'}`}
                 >
-                  {title.includes('trip') ||
-                  title.includes('Driver') ||
-                  title.includes('Route') ? (
+                  {/trip|driver|route/i.test(item.title) ? (
                     <CarFront className="size-4" />
                   ) : (
                     <CircleEuro className="size-4" />
                   )}
                 </span>
                 <div>
-                  <p className="text-base font-bold">{title}</p>
+                  <p className="text-base font-bold">{item.title}</p>
                   <p className="text-wrap-safe mt-1 text-sm leading-6 text-muted-foreground">
-                    {body}
+                    {item.body}
                   </p>
                   <p className="mt-2 flex items-center gap-1 text-sm font-bold text-primary">
-                    {time}
+                    {new Intl.DateTimeFormat('en-IE', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                      timeZone: 'Europe/Dublin',
+                    }).format(new Date(item.created_at))}
                   </p>
                 </div>
               </div>
             </article>
           ))}
+          {!loading && !content.length && (
+            <p className="rounded-2xl border border-[#eadfbd] bg-white p-5 text-sm text-muted-foreground">
+              No notifications yet. Account, trip and payment updates will
+              appear here.
+            </p>
+          )}
+          {loading && (
+            <p className="p-5 text-sm text-muted-foreground">
+              Loading notifications…
+            </p>
+          )}
         </div>
       </aside>
     </>

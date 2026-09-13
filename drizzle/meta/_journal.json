@@ -29,6 +29,13 @@
       "when": 1789253027000,
       "tag": "0003_child_profiles_fee_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1789299600000,
+      "tag": "0004_remove_demo_data",
+      "breakpoints": true
     }
   ]
 }
