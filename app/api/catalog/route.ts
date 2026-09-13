@@ -6,8 +6,23 @@ export async function GET() {
     const user = await requireAppUser();
     const [schools, drivers, children] = await Promise.all([
       env.DB.prepare(
-        'SELECT id, name, address, eircode, opens_at AS opensAt, closes_at AS closesAt FROM schools WHERE active = 1 ORDER BY name',
-      ).all(),
+        `SELECT s.id, s.name, s.address, s.eircode, s.opens_at AS opensAt,
+         s.closes_at AS closesAt,
+         COALESCE((
+           SELECT pr.price_per_child_per_leg
+           FROM pricing_rules pr
+           WHERE pr.active = 1
+             AND (pr.school_id = s.id OR pr.school_id IS NULL)
+             AND (pr.parent_id = ? OR pr.parent_id IS NULL)
+           ORDER BY pr.parent_id IS NOT NULL DESC,
+                    pr.school_id IS NOT NULL DESC,
+                    pr.created_at DESC
+           LIMIT 1
+         ), 5) AS price
+         FROM schools s WHERE s.active = 1 ORDER BY s.name`,
+      )
+        .bind(user.id)
+        .all(),
       env.DB.prepare(
         "SELECT id, full_name AS fullName, phone, address FROM users WHERE role = 'driver' AND active = 1 AND approval_status = 'approved' ORDER BY full_name",
       ).all(),

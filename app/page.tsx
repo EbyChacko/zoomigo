@@ -66,6 +66,7 @@ type Catalog = {
     eircode?: string;
     opensAt?: string;
     closesAt?: string;
+    price?: number;
   }[];
   drivers: { id: number; fullName: string }[];
   children: ChildProfile[];
@@ -239,8 +240,11 @@ export default function HomePage() {
             : Promise.resolve(null),
         ]);
       if (tripResponse.ok) setTrips((await tripResponse.json()) as Trip[]);
-      if (catalogResponse.ok)
-        setCatalog((await catalogResponse.json()) as Catalog);
+      if (catalogResponse.ok) {
+        const nextCatalog = (await catalogResponse.json()) as Catalog;
+        setCatalog(nextCatalog);
+        setPrice(Number(nextCatalog.schools[0]?.price ?? 5));
+      }
       if (feeResponse.ok) {
         const data = (await feeResponse.json()) as FeeData;
         setDriverFees(data);
@@ -1387,7 +1391,7 @@ function ChildrenDashboard({
                 name="photo"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                className="form-control file:mr-3 file:rounded-lg file:border-0 file:bg-[#FFE66D] file:px-3 file:py-1 file:font-bold"
+                className="form-control p-1.5 file:mr-3 file:h-9 file:rounded-lg file:border-0 file:bg-[#FFE66D] file:px-4 file:py-0 file:font-bold"
               />
             </Field>
             <div className="md:col-span-2 mt-1 border-t border-border pt-3">
@@ -1848,7 +1852,11 @@ function ParentDashboard({
   const selectedChild = catalog.children.find(
     (child) => child.id === effectiveChildId,
   );
-  const total = price * (direction === 'both' ? 2 : 1);
+  const bookingPrice = Number(
+    catalog.schools.find((school) => school.id === selectedChild?.schoolId)
+      ?.price ?? price,
+  );
+  const total = bookingPrice * (direction === 'both' ? 2 : 1);
   const myTrips = trips.filter((trip) =>
     catalog.children.some((child) => trip.childIds.includes(child.id)),
   );
@@ -2175,7 +2183,7 @@ function ParentDashboard({
                   <p className="text-xs text-[#7a735f]">
                     1 child × {direction === 'both' ? 2 : 1}{' '}
                     {direction === 'both' ? 'trips' : 'trip'} ×{' '}
-                    {euro.format(price)}
+                    {euro.format(bookingPrice)}
                   </p>
                 </div>
                 <strong className="text-2xl font-bold tabular-nums">
@@ -2184,11 +2192,15 @@ function ParentDashboard({
               </div>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {direction !== 'home' && (
-                  <section className="rounded-2xl border-2 border-[#f4cf42] bg-[#fff0b7]/70 p-3">
+                  <section
+                    className={`rounded-2xl border-2 border-[#f4cf42] bg-[#fff0b7]/70 p-3 ${direction !== 'both' ? 'sm:col-span-2' : ''}`}
+                  >
                     <p className="mb-2 text-sm font-black text-[#765800]">
                       Home → School
                     </p>
-                    <div className="grid gap-2">
+                    <div
+                      className={`grid gap-2 ${direction !== 'both' ? 'sm:grid-cols-2' : ''}`}
+                    >
                       <Field label="Pickup time">
                         <input
                           type="time"
@@ -2223,11 +2235,15 @@ function ParentDashboard({
                   </section>
                 )}
                 {direction !== 'school' && (
-                  <section className="rounded-2xl border-2 border-[#9ccfe1] bg-[#dff0f8]/70 p-3">
+                  <section
+                    className={`rounded-2xl border-2 border-[#9ccfe1] bg-[#dff0f8]/70 p-3 ${direction !== 'both' ? 'sm:col-span-2' : ''}`}
+                  >
                     <p className="mb-2 text-sm font-black text-[#246176]">
                       School → Home
                     </p>
-                    <div className="grid gap-2">
+                    <div
+                      className={`grid gap-2 ${direction !== 'both' ? 'sm:grid-cols-2' : ''}`}
+                    >
                       <Field label="Pickup time">
                         <input
                           type="time"
