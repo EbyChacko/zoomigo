@@ -170,6 +170,8 @@ type Trip = {
   schoolEircode?: string;
   schoolStatus?: string;
   homeStatus?: string;
+  schoolTransfer?: string | null;
+  homeTransfer?: string | null;
   schoolMine?: boolean;
   homeMine?: boolean;
 };
@@ -440,6 +442,7 @@ export default function HomePage() {
               driverId={session.id}
               driverName={session.fullName ?? 'driver'}
               drivers={catalog.drivers}
+              fees={driverFees}
               updateTrip={updateTrip}
             />
           ) : (
@@ -1746,26 +1749,28 @@ function FeesDashboard({
             : 'Track exactly what each parent owes and record money when it is received.'
         }
       />
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
-        <Stat
-          label="Approved fees"
-          value={euro.format(total)}
-          icon={CircleEuro}
-          tone="yellow"
-        />
-        <Stat
-          label="Received"
-          value={euro.format(paid)}
-          icon={CheckCircle2}
-          tone="green"
-        />
-        <Stat
-          label="Pending"
-          value={euro.format(pending)}
-          icon={WalletCards}
-          tone="orange"
-        />
-      </div>
+      {mode !== 'parent' && (
+        <div className="mb-5 grid gap-3 sm:grid-cols-3">
+          <Stat
+            label="Approved fees"
+            value={euro.format(total)}
+            icon={CircleEuro}
+            tone="yellow"
+          />
+          <Stat
+            label="Received"
+            value={euro.format(paid)}
+            icon={CheckCircle2}
+            tone="green"
+          />
+          <Stat
+            label="Pending"
+            value={euro.format(pending)}
+            icon={WalletCards}
+            tone="orange"
+          />
+        </div>
+      )}
       <div
         className={`mb-5 grid gap-4 ${mode === 'admin' ? 'xl:grid-cols-2' : ''}`}
       >
@@ -2011,6 +2016,20 @@ function ParentDashboard({
       trip.serviceDate === serviceDate &&
       Boolean(effectiveChildId && trip.childIds.includes(effectiveChildId)),
   );
+  const schoolLocked = Boolean(
+    existingTrip &&
+    ['accepted', 'completed'].includes(existingTrip.schoolStatus ?? ''),
+  );
+  const homeLocked = Boolean(
+    existingTrip &&
+    ['accepted', 'completed'].includes(existingTrip.homeStatus ?? ''),
+  );
+  const hasLockedLeg = schoolLocked || homeLocked;
+  const hasEditableLeg = Boolean(
+    existingTrip &&
+    ((existingTrip.direction !== 'home' && !schoolLocked) ||
+      (existingTrip.direction !== 'school' && !homeLocked)),
+  );
   const selectedDateLabel = selectedDate
     ? new Intl.DateTimeFormat('en-IE', {
         weekday: 'long',
@@ -2179,22 +2198,12 @@ function ParentDashboard({
                 <Status status={existingTrip.status} />
               </div>
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl bg-[#fff0b7]/80 p-4">
-                  <p className="text-sm font-bold text-[#765800]">
-                    To school driver
-                  </p>
-                  <p className="mt-1 font-bold">
-                    {existingTrip.schoolDriver || 'Awaiting selection'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-[#dff0f8]/80 p-4">
-                  <p className="text-sm font-bold text-[#246176]">
-                    To home driver
-                  </p>
-                  <p className="mt-1 font-bold">
-                    {existingTrip.homeDriver || 'Awaiting selection'}
-                  </p>
-                </div>
+                {existingTrip.direction !== 'home' && (
+                  <TripLegSummary trip={existingTrip} leg="school" />
+                )}
+                {existingTrip.direction !== 'school' && (
+                  <TripLegSummary trip={existingTrip} leg="home" />
+                )}
               </div>
               <div className="mt-5 rounded-xl bg-white/70 p-4">
                 <p>
@@ -2202,18 +2211,22 @@ function ParentDashboard({
                   {existingTrip.eircode}
                 </p>
                 <p className="mt-2">
-                  <strong>Total:</strong> {euro.format(existingTrip.total)} ·{' '}
-                  <strong>Balance:</strong>{' '}
-                  {euro.format(existingTrip.total - existingTrip.paid)}
+                  <strong>Total:</strong> {euro.format(existingTrip.total)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="action-btn mt-5 border bg-white"
-              >
-                <Settings className="size-4" /> Edit trip
-              </button>
+              {hasEditableLeg ? (
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  className="action-btn mt-5 border bg-white"
+                >
+                  <Settings className="size-4" /> Edit unapproved trip
+                </button>
+              ) : (
+                <p className="mt-5 rounded-xl bg-[#e3f3d7] p-3 text-sm font-bold text-[#2f6d3a]">
+                  Accepted trips are confirmed and can no longer be edited.
+                </p>
+              )}
             </div>
           ) : (
             <>
@@ -2231,6 +2244,7 @@ function ParentDashboard({
                 <Field label="Child">
                   <select
                     value={effectiveChildId ?? ''}
+                    disabled={hasLockedLeg}
                     onChange={(event) => {
                       setSelectedChildId(
                         Number(event.target.value) || undefined,
@@ -2258,6 +2272,7 @@ function ParentDashboard({
                     <button
                       key={value}
                       type="button"
+                      disabled={hasLockedLeg}
                       onClick={() => {
                         setDirection(value);
                         setDirty(true);
@@ -2320,40 +2335,44 @@ function ParentDashboard({
                     <p className="mb-2 text-sm font-black text-[#765800]">
                       Home → School
                     </p>
-                    <div
-                      className={`grid gap-2 ${direction !== 'both' ? 'sm:grid-cols-2' : ''}`}
-                    >
-                      <Field label="Pickup time">
-                        <input
-                          type="time"
-                          value={pickupTime}
-                          onChange={(e) => {
-                            setPickupTime(e.target.value);
-                            setDirty(true);
-                          }}
-                          className="form-control"
-                        />
-                      </Field>
-                      <Field label="Driver">
-                        <select
-                          className="form-control"
-                          value={schoolDriverId ?? ''}
-                          onChange={(e) => {
-                            setSchoolDriverId(
-                              Number(e.target.value) || undefined,
-                            );
-                            setDirty(true);
-                          }}
-                        >
-                          <option value="">Choose a driver</option>
-                          {catalog.drivers.map((driver) => (
-                            <option key={driver.id} value={driver.id}>
-                              {driver.fullName}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    </div>
+                    {schoolLocked ? (
+                      <TripLegSummary trip={existingTrip!} leg="school" />
+                    ) : (
+                      <div
+                        className={`grid gap-2 ${direction !== 'both' ? 'sm:grid-cols-2' : ''}`}
+                      >
+                        <Field label="Pickup time">
+                          <input
+                            type="time"
+                            value={pickupTime}
+                            onChange={(e) => {
+                              setPickupTime(e.target.value);
+                              setDirty(true);
+                            }}
+                            className="form-control"
+                          />
+                        </Field>
+                        <Field label="Driver">
+                          <select
+                            className="form-control"
+                            value={schoolDriverId ?? ''}
+                            onChange={(e) => {
+                              setSchoolDriverId(
+                                Number(e.target.value) || undefined,
+                              );
+                              setDirty(true);
+                            }}
+                          >
+                            <option value="">Choose a driver</option>
+                            {catalog.drivers.map((driver) => (
+                              <option key={driver.id} value={driver.id}>
+                                {driver.fullName}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      </div>
+                    )}
                   </section>
                 )}
                 {direction !== 'school' && (
@@ -2363,40 +2382,44 @@ function ParentDashboard({
                     <p className="mb-2 text-sm font-black text-[#246176]">
                       School → Home
                     </p>
-                    <div
-                      className={`grid gap-2 ${direction !== 'both' ? 'sm:grid-cols-2' : ''}`}
-                    >
-                      <Field label="Pickup time">
-                        <input
-                          type="time"
-                          value={returnTime}
-                          onChange={(e) => {
-                            setReturnTime(e.target.value);
-                            setDirty(true);
-                          }}
-                          className="form-control"
-                        />
-                      </Field>
-                      <Field label="Driver">
-                        <select
-                          className="form-control"
-                          value={homeDriverId ?? ''}
-                          onChange={(e) => {
-                            setHomeDriverId(
-                              Number(e.target.value) || undefined,
-                            );
-                            setDirty(true);
-                          }}
-                        >
-                          <option value="">Choose a driver</option>
-                          {catalog.drivers.map((driver) => (
-                            <option key={driver.id} value={driver.id}>
-                              {driver.fullName}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    </div>
+                    {homeLocked ? (
+                      <TripLegSummary trip={existingTrip!} leg="home" />
+                    ) : (
+                      <div
+                        className={`grid gap-2 ${direction !== 'both' ? 'sm:grid-cols-2' : ''}`}
+                      >
+                        <Field label="Pickup time">
+                          <input
+                            type="time"
+                            value={returnTime}
+                            onChange={(e) => {
+                              setReturnTime(e.target.value);
+                              setDirty(true);
+                            }}
+                            className="form-control"
+                          />
+                        </Field>
+                        <Field label="Driver">
+                          <select
+                            className="form-control"
+                            value={homeDriverId ?? ''}
+                            onChange={(e) => {
+                              setHomeDriverId(
+                                Number(e.target.value) || undefined,
+                              );
+                              setDirty(true);
+                            }}
+                          >
+                            <option value="">Choose a driver</option>
+                            {catalog.drivers.map((driver) => (
+                              <option key={driver.id} value={driver.id}>
+                                {driver.fullName}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      </div>
+                    )}
                   </section>
                 )}
               </div>
@@ -2447,12 +2470,14 @@ function DriverDashboard({
   driverId,
   driverName,
   drivers,
+  fees,
   updateTrip,
 }: {
   trips: Trip[];
   driverId?: number;
   driverName: string;
   drivers: Catalog['drivers'];
+  fees: FeeData;
   updateTrip: (
     id: number,
     patch: Partial<Trip>,
@@ -2466,16 +2491,55 @@ function DriverDashboard({
   >({});
   const driverTrips = trips.filter((trip) => trip.schoolMine || trip.homeMine);
   const active = driverTrips.filter((trip) => trip.status !== 'completed');
-  const due = active.reduce((sum, trip) => sum + trip.total - trip.paid, 0);
+  const due = fees.fees
+    .filter((fee) => ['due', 'part_paid'].includes(fee.status))
+    .reduce((sum, fee) => sum + Number(fee.balance), 0);
   const today = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Dublin',
   }).format(new Date());
-  const todayLegs = driverTrips
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowKey = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin',
+  }).format(tomorrow);
+  const tomorrowTrip = active.find((trip) => trip.serviceDate === tomorrowKey);
+  const todayRoute = driverTrips
     .filter((trip) => trip.serviceDate === today)
-    .reduce((count, trip) => count + (trip.direction === 'both' ? 2 : 1), 0);
-  const completedLegs = driverTrips
-    .filter((trip) => trip.status === 'completed')
-    .reduce((count, trip) => count + (trip.direction === 'both' ? 2 : 1), 0);
+    .flatMap((trip) => {
+      const legs = [];
+      if (trip.schoolMine && trip.schoolStatus !== 'declined')
+        legs.push({
+          key: `${trip.id}-school`,
+          direction: 'school' as const,
+          time: trip.time,
+          from: trip.address,
+          to: trip.school,
+          children: trip.children,
+          school: trip.school,
+          status: trip.schoolStatus,
+        });
+      if (trip.homeMine && trip.homeStatus !== 'declined')
+        legs.push({
+          key: `${trip.id}-home`,
+          direction: 'home' as const,
+          time: trip.returnTime || trip.time,
+          from: trip.school,
+          to: trip.address,
+          children: trip.children,
+          school: trip.school,
+          status: trip.homeStatus,
+        });
+      return legs;
+    })
+    .sort((first, second) => first.time.localeCompare(second.time));
+  const todayLegs = todayRoute.length;
+  const completedLegs = driverTrips.reduce(
+    (count, trip) =>
+      count +
+      Number(trip.schoolMine && trip.schoolStatus === 'completed') +
+      Number(trip.homeMine && trip.homeStatus === 'completed'),
+    0,
+  );
   return (
     <>
       <PageTitle
@@ -2488,7 +2552,9 @@ function DriverDashboard({
           </span>
         }
       />
-      {active[0] && <TomorrowCard accountRole="driver" trip={active[0]} />}
+      {tomorrowTrip && (
+        <TomorrowCard accountRole="driver" trip={tomorrowTrip} />
+      )}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label="Today’s legs"
@@ -2669,51 +2735,73 @@ function DriverDashboard({
             subtitle="Optimised pickup order"
           />
           <div className="route-line mt-5 space-y-5">
-            {active.slice(0, 3).map((trip, i) => (
-              <div key={trip.id} className="relative flex gap-3">
+            {todayRoute.map((route, i) => (
+              <div key={route.key} className="relative flex gap-3">
                 <span className="relative z-10 grid size-8 shrink-0 place-items-center rounded-full bg-[#fff0b0] text-xs font-black ring-4 ring-white">
                   {i + 1}
                 </span>
                 <div>
                   <p className="text-sm font-black">
-                    {trip.time} · {trip.children.join(' & ')}
+                    {route.time} · {route.children.join(' & ')}
                   </p>
                   <p className="text-wrap-safe text-xs text-muted-foreground">
-                    {trip.address} → {trip.school}
+                    {route.from} → {route.to}
+                  </p>
+                  <p className="mt-1 text-xs font-bold capitalize text-[#6C4BD3]">
+                    {directionStyle[route.direction].short} ·{' '}
+                    {(route.status || 'awaiting').replaceAll('_', ' ')}
                   </p>
                 </div>
               </div>
             ))}
+            {!todayRoute.length && (
+              <p className="py-5 text-center text-sm text-muted-foreground">
+                No trips are assigned for today.
+              </p>
+            )}
           </div>
         </Card>
         <Card>
           <CardHeading
-            title="Collection summary"
-            subtitle="Payments recorded this month"
+            title="Today’s children"
+            subtitle="Children assigned to your school runs today"
           />
-          <div className="mt-4 space-y-3">
-            {active.slice(0, 3).map((trip) => (
-              <div
-                key={trip.id}
-                className="flex items-center justify-between rounded-xl bg-[#faf7ec] p-3"
-              >
-                <div>
-                  <p className="text-sm font-black">{trip.parent}</p>
-                  <p className="text-wrap-safe text-xs text-muted-foreground">
-                    Paid {euro.format(trip.paid)} of {euro.format(trip.total)}
-                  </p>
-                </div>
-                <strong
-                  className={
-                    trip.total === trip.paid
-                      ? 'text-[#3c7a3f]'
-                      : 'text-[#b25b28]'
-                  }
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {(['school', 'home'] as const).map((leg) => {
+              const children = todayRoute.filter(
+                (route) => route.direction === leg,
+              );
+              return (
+                <section
+                  key={leg}
+                  className={`rounded-2xl p-3 ${leg === 'school' ? 'bg-[#fff0b7]/75' : 'bg-[#dff0f8]/75'}`}
                 >
-                  {euro.format(trip.total - trip.paid)} due
-                </strong>
-              </div>
-            ))}
+                  <p className="text-sm font-black">
+                    {directionStyle[leg].short}
+                  </p>
+                  <div className="mt-2 space-y-2">
+                    {children.map((route) => (
+                      <div
+                        key={route.key}
+                        className="rounded-xl bg-white/75 p-2.5"
+                      >
+                        <p className="text-sm font-bold">
+                          {route.children.join(' & ')}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {route.time} · {route.school}
+                        </p>
+                      </div>
+                    ))}
+                    {!children.length && (
+                      <p className="py-3 text-center text-xs text-muted-foreground">
+                        No children assigned.
+                      </p>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         </Card>
       </div>
@@ -3580,6 +3668,52 @@ function Status({ status }: { status: TripStatus }) {
     </span>
   );
 }
+function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
+  const status = leg === 'school' ? trip.schoolStatus : trip.homeStatus;
+  const driver = leg === 'school' ? trip.schoolDriver : trip.homeDriver;
+  const transfer = leg === 'school' ? trip.schoolTransfer : trip.homeTransfer;
+  const statusDetails: Record<string, { label: string; className: string }> = {
+    awaiting: {
+      label: 'Awaiting approval',
+      className: 'bg-[#fff1bd] text-[#765700]',
+    },
+    accepted: {
+      label: 'Accepted',
+      className: 'bg-[#e3f3d7] text-[#2f6d3a]',
+    },
+    declined: {
+      label: 'Declined',
+      className: 'bg-[#fde4df] text-[#96372d]',
+    },
+    completed: {
+      label: 'Completed',
+      className: 'bg-[#e8eee4] text-[#596653]',
+    },
+  };
+  const detail = statusDetails[status ?? 'awaiting'] ?? statusDetails.awaiting;
+  return (
+    <div
+      className={`rounded-xl p-3 ${leg === 'school' ? 'bg-[#fff0b7]/80' : 'bg-[#dff0f8]/80'}`}
+    >
+      <p
+        className={`text-xs font-black uppercase tracking-wide ${leg === 'school' ? 'text-[#765800]' : 'text-[#246176]'}`}
+      >
+        {directionStyle[leg].short}
+      </p>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <p className="font-bold">{driver || 'Awaiting driver'}</p>
+        <span
+          className={`rounded-full px-2 py-1 text-[11px] font-black ${detail.className}`}
+        >
+          {detail.label}
+        </span>
+      </div>
+      {transfer && (
+        <p className="mt-2 text-xs font-bold text-[#6C4BD3]">{transfer}</p>
+      )}
+    </div>
+  );
+}
 function TripMini({ trip }: { trip: Trip }) {
   return (
     <article className="rounded-2xl border border-[#eee4cd] bg-[#fffcf5] p-4">
@@ -3600,17 +3734,13 @@ function TripMini({ trip }: { trip: Trip }) {
           {trip.children.join(' & ')}
         </span>
       </div>
-      <div className="mt-3 flex items-center justify-between border-t border-[#eee6d4] pt-3">
-        <div>
-          <p className="text-sm text-muted-foreground">Driver</p>
-          <p className="text-wrap-safe mt-1 text-sm font-bold">{trip.driver}</p>
-        </div>
-        <div className="text-right">
-          <p className="text-sm text-muted-foreground">Balance</p>
-          <p className="mt-1 text-sm font-bold tabular-nums">
-            {euro.format(trip.total - trip.paid)}
-          </p>
-        </div>
+      <div className="mt-3 grid gap-2 border-t border-[#eee6d4] pt-3 sm:grid-cols-2">
+        {trip.direction !== 'home' && (
+          <TripLegSummary trip={trip} leg="school" />
+        )}
+        {trip.direction !== 'school' && (
+          <TripLegSummary trip={trip} leg="home" />
+        )}
       </div>
     </article>
   );

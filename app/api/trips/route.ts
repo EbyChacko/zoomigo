@@ -10,7 +10,21 @@ MAX(CASE WHEN l.direction='home' THEN l.assigned_driver_id END) AS homeDriverId,
 MAX(CASE WHEN l.direction='school' THEN ds.full_name END) AS schoolDriver,
 MAX(CASE WHEN l.direction='home' THEN dh.full_name END) AS homeDriver,
 MAX(CASE WHEN l.direction='school' THEN l.status END) AS schoolStatus,
-MAX(CASE WHEN l.direction='home' THEN l.status END) AS homeStatus
+MAX(CASE WHEN l.direction='home' THEN l.status END) AS homeStatus,
+(SELECT source.full_name || ' transferred to ' || target.full_name
+ FROM audit_events ae
+ JOIN users source ON source.id=ae.actor_user_id
+ JOIN users target ON target.id=CAST(json_extract(ae.details_json,'$.targetDriverId') AS INTEGER)
+ WHERE ae.entity_type='trip' AND ae.entity_id=t.id AND ae.action='transfer'
+ AND json_extract(ae.details_json,'$.legDirection')='school'
+ ORDER BY ae.created_at DESC LIMIT 1) AS schoolTransfer,
+(SELECT source.full_name || ' transferred to ' || target.full_name
+ FROM audit_events ae
+ JOIN users source ON source.id=ae.actor_user_id
+ JOIN users target ON target.id=CAST(json_extract(ae.details_json,'$.targetDriverId') AS INTEGER)
+ WHERE ae.entity_type='trip' AND ae.entity_id=t.id AND ae.action='transfer'
+ AND json_extract(ae.details_json,'$.legDirection')='home'
+ ORDER BY ae.created_at DESC LIMIT 1) AS homeTransfer
 FROM trips t JOIN schools s ON s.id=t.school_id JOIN users p ON p.id=t.parent_id
 LEFT JOIN trip_children tc ON tc.trip_id=t.id LEFT JOIN children c ON c.id=tc.child_id
 LEFT JOIN trip_legs l ON l.trip_id=t.id LEFT JOIN users ds ON ds.id=CASE WHEN l.direction='school' THEN l.assigned_driver_id END LEFT JOIN users dh ON dh.id=CASE WHEN l.direction='home' THEN l.assigned_driver_id END`;
@@ -149,7 +163,7 @@ export async function POST(request: Request) {
       `SELECT tl.direction FROM trip_children tc
        JOIN trips t ON t.id=tc.trip_id
        JOIN trip_legs tl ON tl.trip_id=t.id
-       WHERE tc.child_id=? AND t.service_date=? AND t.status NOT IN ('declined','closed')
+       WHERE tc.child_id=? AND t.service_date=?
        AND tl.status != 'declined' AND tl.direction IN (${requestedLegs.map(() => '?').join(',')})
        LIMIT 1`,
     )

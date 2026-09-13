@@ -17,13 +17,32 @@ export async function PATCH(
     if (['school', 'home', 'both'].includes(requestedDirection)) {
       const ownedQuery =
         actor.role === 'admin'
-          ? 'SELECT id, parent_id AS parentId, price_per_child_per_leg AS price FROM trips WHERE id=?'
-          : 'SELECT id, parent_id AS parentId, price_per_child_per_leg AS price FROM trips WHERE id=? AND parent_id=?';
+          ? 'SELECT id, parent_id AS parentId, price_per_child_per_leg AS price, service_date AS serviceDate, direction, pickup_time AS pickupTime, return_time AS returnTime, (SELECT child_id FROM trip_children WHERE trip_id=trips.id LIMIT 1) AS childId FROM trips WHERE id=?'
+          : 'SELECT id, parent_id AS parentId, price_per_child_per_leg AS price, service_date AS serviceDate, direction, pickup_time AS pickupTime, return_time AS returnTime, (SELECT child_id FROM trip_children WHERE trip_id=trips.id LIMIT 1) AS childId FROM trips WHERE id=? AND parent_id=?';
       const owned = await env.DB.prepare(ownedQuery)
         .bind(...(actor.role === 'admin' ? [tripId] : [tripId, actor.id]))
-        .first<{ id: number; parentId: number; price: number }>();
+        .first<{
+          id: number;
+          parentId: number;
+          price: number;
+          serviceDate: string;
+          direction: string;
+          pickupTime: string;
+          returnTime: string | null;
+          childId: number;
+        }>();
       if (!owned)
         return Response.json({ error: 'Trip not found.' }, { status: 404 });
+      const currentLegs = await env.DB.prepare(
+        'SELECT direction,status FROM trip_legs WHERE trip_id=?',
+      )
+        .bind(tripId)
+        .all<{ direction: string; status: string }>();
+      const lockedDirections = currentLegs.results
+        .filter((leg) => ['accepted', 'completed'].includes(leg.status))
+        .map((leg) => leg.direction);
+      const schoolLocked = lockedDirections.includes('school');
+      const homeLocked = lockedDirections.includes('home');
       const direction = requestedDirection,
         schoolDriverId = Number(body.schoolDriverId) || null,
         homeDriverId = Number(body.homeDriverId) || null,
@@ -39,19 +58,22 @@ export async function PATCH(
           { error: 'Choose one child and a driver for each trip direction.' },
           { status: 400 },
         );
-      const driverIds = [schoolDriverId, homeDriverId].filter(
-        (id): id is number => Boolean(id),
-      );
-      const availableDrivers = await env.DB.prepare(
-        `SELECT COUNT(*) AS count FROM users WHERE id IN (${driverIds.map(() => '?').join(',')}) AND role='driver' AND active=1 AND approval_status='approved'`,
-      )
-        .bind(...driverIds)
-        .first<{ count: number }>();
-      if (Number(availableDrivers?.count ?? 0) !== new Set(driverIds).size)
-        return Response.json(
-          { error: 'Choose an available approved driver.' },
-          { status: 400 },
-        );
+      const driverIds = [
+        !schoolLocked ? schoolDriverId : null,
+        !homeLocked ? homeDriverId : null,
+      ].filter((id): id is number => Boolean(id));
+      if (driverIds.length) {
+        const availableDrivers = await env.DB.prepare(
+          `SELECT COUNT(*) AS count FROM users WHERE id IN (${driverIds.map(() => '?').join(',')}) AND role='driver' AND active=1 AND approval_status='approved'`,
+        )
+          .bind(...driverIds)
+          .first<{ count: number }>();
+        if (Number(availableDrivers?.count ?? 0) !== new Set(driverIds).size)
+          return Response.json(
+            { error: 'Choose an available approved driver.' },
+            { status: 400 },
+          );
+      }
       const child = await env.DB.prepare(
         `SELECT c.id, c.school_id AS schoolId,
          COALESCE(c.home_address,p.address) AS homeAddress,
@@ -79,11 +101,32 @@ export async function PATCH(
         typeof body.serviceDate === 'string' ? body.serviceDate : '';
       const requestedLegs =
         direction === 'both' ? ['school', 'home'] : [direction];
+      if (
+        lockedDirections.length &&
+        (serviceDate !== owned.serviceDate ||
+          child.id !== owned.childId ||
+          direction !== owned.direction)
+      )
+        return Response.json(
+          {
+            error:
+              'The child, date and direction cannot change after a driver accepts a trip.',
+          },
+          { status: 409 },
+        );
+      if (
+        lockedDirections.length &&
+        requestedLegs.every((leg) => lockedDirections.includes(leg))
+      )
+        return Response.json(
+          { error: 'Accepted trips can no longer be edited.' },
+          { status: 409 },
+        );
       const duplicate = await env.DB.prepare(
         `SELECT tl.direction FROM trip_children tc
          JOIN trips t ON t.id=tc.trip_id JOIN trip_legs tl ON tl.trip_id=t.id
          WHERE tc.child_id=? AND t.service_date=? AND t.id!=?
-         AND t.status NOT IN ('declined','closed') AND tl.status!='declined'
+         AND tl.status!='declined'
          AND tl.direction IN (${requestedLegs.map(() => '?').join(',')}) LIMIT 1`,
       )
         .bind(child.id, serviceDate, tripId, ...requestedLegs)
@@ -94,15 +137,20 @@ export async function PATCH(
           { status: 409 },
         );
       const total = Number(owned.price) * requestedLegs.length;
-      await env.DB.batch([
-        env.DB.prepare('DELETE FROM fees WHERE trip_id=?').bind(tripId),
+      const nextPickupTime = schoolLocked
+        ? owned.pickupTime
+        : body.pickupTime || body.returnTime;
+      const nextReturnTime = homeLocked
+        ? owned.returnTime
+        : body.returnTime || null;
+      const resetStatements = [
         env.DB.prepare(
           "UPDATE trips SET school_id=?,service_date=?,pickup_time=?,return_time=?,direction=?,pickup_address=?,pickup_eircode=?,child_count=1,total_price=?,status='awaiting',assigned_driver_id=?,updated_at=? WHERE id=?",
         ).bind(
           child.schoolId,
           serviceDate,
-          body.pickupTime || body.returnTime,
-          body.returnTime || null,
+          nextPickupTime,
+          nextReturnTime,
           direction,
           child.homeAddress,
           child.homeEircode,
@@ -111,19 +159,39 @@ export async function PATCH(
           now,
           tripId,
         ),
-        env.DB.prepare('DELETE FROM trip_legs WHERE trip_id=?').bind(tripId),
-        env.DB.prepare('DELETE FROM trip_children WHERE trip_id=?').bind(
-          tripId,
-        ),
-      ]);
-      const legs = [];
-      for (const childId of childIds)
-        legs.push(
-          env.DB.prepare(
-            'INSERT INTO trip_children (trip_id,child_id) VALUES (?,?)',
-          ).bind(tripId, childId),
+      ];
+      if (lockedDirections.length) {
+        for (const editableDirection of requestedLegs.filter(
+          (leg) => !lockedDirections.includes(leg),
+        )) {
+          resetStatements.push(
+            env.DB.prepare(
+              'DELETE FROM fees WHERE trip_id=? AND direction=?',
+            ).bind(tripId, editableDirection),
+            env.DB.prepare(
+              'DELETE FROM trip_legs WHERE trip_id=? AND direction=?',
+            ).bind(tripId, editableDirection),
+          );
+        }
+      } else {
+        resetStatements.push(
+          env.DB.prepare('DELETE FROM fees WHERE trip_id=?').bind(tripId),
+          env.DB.prepare('DELETE FROM trip_legs WHERE trip_id=?').bind(tripId),
+          env.DB.prepare('DELETE FROM trip_children WHERE trip_id=?').bind(
+            tripId,
+          ),
         );
-      if (direction !== 'home')
+      }
+      await env.DB.batch(resetStatements);
+      const legs = [];
+      if (!lockedDirections.length)
+        for (const childId of childIds)
+          legs.push(
+            env.DB.prepare(
+              'INSERT INTO trip_children (trip_id,child_id) VALUES (?,?)',
+            ).bind(tripId, childId),
+          );
+      if (direction !== 'home' && !schoolLocked)
         legs.push(
           env.DB.prepare(
             "INSERT INTO trip_legs (trip_id,direction,pickup_time,pickup_address,pickup_eircode,destination_address,destination_eircode,assigned_driver_id,status,updated_at) VALUES (?,'school',?,?,?,?,?,?,'awaiting',?)",
@@ -153,7 +221,7 @@ export async function PATCH(
             tripId,
           ),
         );
-      if (direction !== 'school')
+      if (direction !== 'school' && !homeLocked)
         legs.push(
           env.DB.prepare(
             "INSERT INTO trip_legs (trip_id,direction,pickup_time,pickup_address,pickup_eircode,destination_address,destination_eircode,assigned_driver_id,status,updated_at) VALUES (?,'home',?,?,?,?,?,?,'awaiting',?)",
@@ -185,10 +253,10 @@ export async function PATCH(
         );
       if (legs.length) await env.DB.batch(legs);
       const assignments = [
-        direction !== 'home'
+        direction !== 'home' && !schoolLocked
           ? { driverId: schoolDriverId, direction: 'to-school' }
           : null,
-        direction !== 'school'
+        direction !== 'school' && !homeLocked
           ? { driverId: homeDriverId, direction: 'to-home' }
           : null,
       ].filter((item): item is { driverId: number; direction: string } =>
