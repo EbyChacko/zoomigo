@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   AlertTriangle,
@@ -19,7 +19,6 @@ import {
   LogOut,
   MapPin,
   Menu,
-  MoreHorizontal,
   Pencil,
   Plus,
   Route,
@@ -171,8 +170,12 @@ type Trip = {
   schoolEircode?: string;
   schoolStatus?: string;
   homeStatus?: string;
-  schoolTransfer?: string | null;
-  homeTransfer?: string | null;
+  schoolTransferTo?: string | null;
+  schoolTransferBy?: string | null;
+  schoolTransferAt?: number | null;
+  homeTransferTo?: string | null;
+  homeTransferBy?: string | null;
+  homeTransferAt?: number | null;
   schoolMine?: boolean;
   homeMine?: boolean;
 };
@@ -252,27 +255,44 @@ export default function HomePage() {
     fees: [],
     payments: [],
   });
+  const [allFees, setAllFees] = useState<FeeData>({
+    fees: [],
+    payments: [],
+  });
   const [price, setPrice] = useState(5);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [mobileNav, setMobileNav] = useState(false);
   const [toast, setToast] = useState('');
-  const [activeSection, setActiveSection] = useState('dashboard');
+  const [activeSection, setActiveSection] = useState(() =>
+    typeof window === 'undefined'
+      ? 'dashboard'
+      : new URLSearchParams(window.location.search).get('section') ||
+        'dashboard',
+  );
 
-  const loadApp = async () => {
+  const loadApp = useCallback(async () => {
     const profile = await fetch('/api/profile');
     const nextSession = (await profile.json()) as Session;
     setSession(nextSession);
     if (profile.ok && nextSession.status === 'approved') {
-      const [tripResponse, catalogResponse, feeResponse, parentFeeResponse] =
-        await Promise.all([
-          fetch('/api/trips'),
-          fetch('/api/catalog'),
-          fetch('/api/fees'),
-          nextSession.role === 'driver'
-            ? fetch('/api/fees?view=parent')
-            : Promise.resolve(null),
-        ]);
+      const [
+        tripResponse,
+        catalogResponse,
+        feeResponse,
+        parentFeeResponse,
+        driverFeeResponse,
+      ] = await Promise.all([
+        fetch('/api/trips'),
+        fetch('/api/catalog'),
+        fetch('/api/fees'),
+        nextSession.role === 'driver' || nextSession.role === 'admin'
+          ? fetch('/api/fees?view=parent')
+          : Promise.resolve(null),
+        nextSession.role === 'admin'
+          ? fetch('/api/fees?view=driver')
+          : Promise.resolve(null),
+      ]);
       if (tripResponse.ok) setTrips((await tripResponse.json()) as Trip[]);
       if (catalogResponse.ok) {
         const nextCatalog = (await catalogResponse.json()) as Catalog;
@@ -281,11 +301,14 @@ export default function HomePage() {
       }
       if (feeResponse.ok) {
         const data = (await feeResponse.json()) as FeeData;
-        setDriverFees(data);
-        if (nextSession.role !== 'driver') setParentFees(data);
+        if (nextSession.role === 'admin') setAllFees(data);
+        else if (nextSession.role === 'driver') setDriverFees(data);
+        else setParentFees(data);
       }
       if (parentFeeResponse?.ok)
         setParentFees((await parentFeeResponse.json()) as FeeData);
+      if (driverFeeResponse?.ok)
+        setDriverFees((await driverFeeResponse.json()) as FeeData);
       const notificationResponse = await fetch('/api/notifications');
       if (notificationResponse.ok) {
         const items = (await notificationResponse.json()) as {
@@ -294,11 +317,33 @@ export default function HomePage() {
         setUnread(items.filter((item) => item.status !== 'read').length);
       }
     }
-  };
+  }, []);
 
   useEffect(() => {
     void loadApp();
-  }, []);
+  }, [loadApp]);
+
+  useEffect(() => {
+    if (session.status !== 'approved') return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void loadApp();
+    };
+    const timer = window.setInterval(refresh, 8000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [loadApp, session.status]);
+
+  const navigate = (section: string) => {
+    setActiveSection(section);
+    const url = new URL(window.location.href);
+    url.searchParams.set('section', section);
+    window.history.replaceState({}, '', url);
+  };
 
   const notify = (message: string) => {
     setToast(message);
@@ -397,6 +442,42 @@ export default function HomePage() {
   if (session.status === 'pending' || session.status === 'rejected')
     return <ApprovalScreen status={session.status} />;
   const role = session.role ?? 'parent';
+  const allowedSections: Record<Role, string[]> = {
+    parent: [
+      'dashboard',
+      'parent-booking',
+      'parent-children',
+      'parent-payments',
+      'fees-payments',
+      'account',
+    ],
+    driver: [
+      'dashboard',
+      'driver-trips',
+      'parent-booking',
+      'parent-children',
+      'driver-payments',
+      'parent-payments',
+      'fees-payments',
+      'account',
+    ],
+    admin: [
+      'dashboard',
+      'admin-dashboard',
+      'admin-schools',
+      'admin-pricing',
+      'admin-accounts',
+      'admin-payments',
+      'driver-trips',
+      'parent-booking',
+      'parent-children',
+      'fees-payments',
+      'account',
+    ],
+  };
+  const displayedSection = allowedSections[role].includes(activeSection)
+    ? activeSection
+    : 'dashboard';
   return (
     <main className="app-shell min-h-dvh overflow-x-clip bg-transparent text-foreground">
       <a href="#dashboard-content" className="skip-link">
@@ -413,40 +494,42 @@ export default function HomePage() {
           name={session.fullName ?? 'Zoomigo user'}
           open={mobileNav}
           onClose={() => setMobileNav(false)}
-          activeSection={activeSection}
-          onNavigate={setActiveSection}
+          activeSection={displayedSection}
+          onNavigate={navigate}
         />
         <RightUtilityRail />
         <section
           id="dashboard-content"
           className="content-viewport mx-auto min-w-0 max-w-[1050px] px-4 pb-5 pt-28 sm:px-5 lg:px-6 lg:pb-6 lg:pt-28"
         >
-          {activeSection === 'account' ? (
+          {displayedSection === 'account' ? (
             <AccountSettings
               session={session}
               onSaved={loadApp}
               notify={notify}
             />
-          ) : activeSection === 'parent-children' ? (
+          ) : displayedSection === 'parent-children' ? (
             <ChildrenDashboard
               children={catalog.children}
+              schools={catalog.schools}
               session={session}
               onSaved={loadApp}
               notify={notify}
             />
-          ) : activeSection === 'fees-payments' ||
-            activeSection === 'parent-payments' ||
-            activeSection === 'driver-payments' ||
-            activeSection === 'admin-payments' ? (
+          ) : displayedSection === 'fees-payments' ||
+            displayedSection === 'parent-payments' ||
+            displayedSection === 'driver-payments' ||
+            displayedSection === 'admin-payments' ? (
             <UnifiedFeesDashboard
               role={role}
               parentData={parentFees}
               driverData={driverFees}
+              adminData={allFees}
               onSaved={loadApp}
               notify={notify}
             />
-          ) : activeSection === 'parent-booking' ||
-            (activeSection === 'dashboard' && role === 'parent') ? (
+          ) : displayedSection === 'parent-booking' ||
+            (displayedSection === 'dashboard' && role === 'parent') ? (
             <ParentDashboard
               trips={trips}
               price={price}
@@ -454,8 +537,8 @@ export default function HomePage() {
               catalog={catalog}
               onBook={saveBooking}
             />
-          ) : activeSection === 'driver-trips' ||
-            (activeSection === 'dashboard' && role === 'driver') ? (
+          ) : displayedSection === 'driver-trips' ||
+            (displayedSection === 'dashboard' && role === 'driver') ? (
             <DriverDashboard
               trips={trips}
               driverId={session.id}
@@ -464,24 +547,20 @@ export default function HomePage() {
               fees={driverFees}
               updateTrip={updateTrip}
             />
-          ) : activeSection === 'admin-schools' ? (
-            <AdminSchoolsPage catalog={catalog} />
-          ) : activeSection === 'admin-pricing' ? (
-            <AdminPricingPage
+          ) : displayedSection === 'admin-schools' ||
+            displayedSection === 'admin-pricing' ? (
+            <AdminSchoolsPage
               catalog={catalog}
-              price={price}
-              setPrice={setPrice}
+              onSaved={loadApp}
               notify={notify}
             />
-          ) : activeSection === 'admin-accounts' ? (
+          ) : displayedSection === 'admin-accounts' ? (
             <AdminAccountsPage notify={notify} />
           ) : (
             <AdminDashboard
               trips={trips}
-              catalog={catalog}
-              updateTrip={updateTrip}
               notify={notify}
-              onOpenParent={() => setActiveSection('parent-booking')}
+              onOpenParent={() => navigate('parent-booking')}
             />
           )}
         </section>
@@ -492,7 +571,7 @@ export default function HomePage() {
           role={role}
           onClose={() => setNotificationsOpen(false)}
           onNavigate={(section) => {
-            setActiveSection(section);
+            navigate(section);
             setNotificationsOpen(false);
           }}
           onUnreadChange={setUnread}
@@ -1161,8 +1240,7 @@ function Sidebar({
         title: 'Admin role',
         items: [
           ['Dashboard', 'admin-dashboard', Home],
-          ['School details', 'admin-schools', School],
-          ['Trip fees', 'admin-pricing', CircleEuro],
+          ['Schools & fares', 'admin-schools', School],
           ['Driver & parent accounts', 'admin-accounts', Users],
           ['Fees & payments', 'fees-payments', WalletCards],
         ],
@@ -1328,11 +1406,13 @@ function TomorrowCard({
 
 function ChildrenDashboard({
   children,
+  schools,
   session,
   onSaved,
   notify,
 }: {
   children: ChildProfile[];
+  schools: Catalog['schools'];
   session: Session;
   onSaved: () => Promise<void>;
   notify: (message: string) => void;
@@ -1487,52 +1567,36 @@ function ChildrenDashboard({
               />
             </Field>
             <div className="md:col-span-2 mt-1 border-t border-border pt-3">
-              <p className="font-heading text-lg font-bold">School details</p>
+              <p className="font-heading text-lg font-bold">School</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                The administrator manages school addresses, hours and fares.
+              </p>
             </div>
-            <Field label="School name *">
-              <input
-                name="schoolName"
-                required
-                className="form-control"
-                defaultValue={editingChild?.schoolName ?? ''}
-              />
-            </Field>
-            <Field label="School Eircode *">
-              <input
-                name="schoolEircode"
-                required
-                className="form-control uppercase"
-                defaultValue={editingChild?.schoolEircode ?? ''}
-              />
-            </Field>
             <div className="md:col-span-2">
-              <Field label="School address *">
-                <input
-                  name="schoolAddress"
+              <Field label="School name *">
+                <select
+                  name="schoolId"
                   required
+                  defaultValue={editingChild?.schoolId ?? ''}
                   className="form-control"
-                  defaultValue={editingChild?.schoolAddress ?? ''}
-                />
+                >
+                  <option value="" disabled>
+                    Select a school
+                  </option>
+                  {schools.map((school) => (
+                    <option key={school.id} value={school.id}>
+                      {school.name}
+                    </option>
+                  ))}
+                </select>
               </Field>
+              {!schools.length && (
+                <p className="mt-2 rounded-xl bg-[#fff1ed] p-3 text-sm text-[#8f3f32]">
+                  No school is available yet. Ask the administrator to add it
+                  first.
+                </p>
+              )}
             </div>
-            <Field label="School opening time *">
-              <input
-                name="schoolOpensAt"
-                required
-                type="time"
-                className="form-control"
-                defaultValue={editingChild?.schoolOpensAt ?? ''}
-              />
-            </Field>
-            <Field label="School closing time *">
-              <input
-                name="schoolClosesAt"
-                required
-                type="time"
-                className="form-control"
-                defaultValue={editingChild?.schoolClosesAt ?? ''}
-              />
-            </Field>
             <div className="md:col-span-2 mt-1 border-t border-border pt-3">
               <p className="font-heading text-lg font-bold">Home details</p>
             </div>
@@ -1666,28 +1730,20 @@ function UnifiedFeesDashboard({
   role,
   parentData,
   driverData,
+  adminData,
   onSaved,
   notify,
 }: {
   role: Role;
   parentData: FeeData;
   driverData: FeeData;
+  adminData: FeeData;
   onSaved: () => Promise<void>;
   notify: (message: string) => void;
 }) {
-  const [view, setView] = useState<'parent' | 'driver'>(
-    role === 'driver' ? 'driver' : 'parent',
+  const [view, setView] = useState<'parent' | 'driver' | 'overview'>(
+    role === 'admin' ? 'overview' : role === 'driver' ? 'driver' : 'parent',
   );
-
-  if (role === 'admin')
-    return (
-      <FeesDashboard
-        data={driverData}
-        mode="admin"
-        onSaved={onSaved}
-        notify={notify}
-      />
-    );
 
   if (role === 'parent')
     return (
@@ -1702,10 +1758,21 @@ function UnifiedFeesDashboard({
   return (
     <>
       <div
-        className="mb-4 inline-flex rounded-2xl border border-white/70 bg-white/65 p-1.5 backdrop-blur-xl"
+        className="mb-4 flex w-full flex-wrap rounded-2xl border border-white/70 bg-white/65 p-1.5 backdrop-blur-xl sm:w-fit"
         role="tablist"
         aria-label="Fees and payments view"
       >
+        {role === 'admin' && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'overview'}
+            onClick={() => setView('overview')}
+            className={`min-h-11 flex-1 rounded-xl px-4 text-sm font-extrabold transition sm:flex-none ${view === 'overview' ? 'bg-[#202A44] text-white' : 'text-[#202A44] hover:bg-white/70'}`}
+          >
+            All balances
+          </button>
+        )}
         <button
           type="button"
           role="tab"
@@ -1713,7 +1780,7 @@ function UnifiedFeesDashboard({
           onClick={() => setView('driver')}
           className={`min-h-11 rounded-xl px-4 text-sm font-extrabold transition ${view === 'driver' ? 'bg-[#202A44] text-white' : 'text-[#202A44] hover:bg-white/70'}`}
         >
-          Driver collections
+          {role === 'admin' ? 'Owed to me' : 'Driver collections'}
         </button>
         <button
           type="button"
@@ -1722,15 +1789,119 @@ function UnifiedFeesDashboard({
           onClick={() => setView('parent')}
           className={`min-h-11 rounded-xl px-4 text-sm font-extrabold transition ${view === 'parent' ? 'bg-[#202A44] text-white' : 'text-[#202A44] hover:bg-white/70'}`}
         >
-          Family fees
+          My family fees
         </button>
       </div>
-      <FeesDashboard
-        data={view === 'driver' ? driverData : parentData}
-        mode={view}
-        onSaved={onSaved}
-        notify={notify}
+      {view === 'overview' ? (
+        <AdminBalanceOverview data={adminData} />
+      ) : (
+        <FeesDashboard
+          data={view === 'driver' ? driverData : parentData}
+          mode={view}
+          onSaved={onSaved}
+          notify={notify}
+        />
+      )}
+    </>
+  );
+}
+
+function AdminBalanceOverview({ data }: { data: FeeData }) {
+  const balances = Array.from(
+    data.fees
+      .filter(
+        (fee) => fee.status !== 'void' && fee.status !== 'awaiting_approval',
+      )
+      .reduce((groups, fee) => {
+        const key = `${fee.parentId}:${fee.driverId ?? 'pending'}`;
+        const current = groups.get(key) ?? {
+          key,
+          parentName: fee.parentName,
+          driverName: fee.driverName || 'Awaiting driver approval',
+          trips: 0,
+          charged: 0,
+          paid: 0,
+          due: 0,
+        };
+        current.trips += 1;
+        current.charged += Number(fee.amount);
+        current.paid += Number(fee.paid);
+        current.due += Number(fee.balance);
+        groups.set(key, current);
+        return groups;
+      }, new Map<string, { key: string; parentName: string; driverName: string; trips: number; charged: number; paid: number; due: number }>())
+      .values(),
+  ).sort((first, second) => second.due - first.due);
+  const outstanding = balances.reduce((sum, balance) => sum + balance.due, 0);
+
+  return (
+    <>
+      <PageTitle
+        eyebrow="Admin role"
+        title="Parent-to-driver balances"
+        subtitle="A clear account-by-account view of who must pay each driver."
       />
+      <div className="mb-5 grid gap-3 sm:grid-cols-2">
+        <Stat
+          label="Total outstanding"
+          value={euro.format(outstanding)}
+          icon={WalletCards}
+          tone="orange"
+        />
+        <Stat
+          label="Parent–driver accounts"
+          value={String(balances.length)}
+          icon={Users}
+          tone="blue"
+        />
+      </div>
+      <Card>
+        <CardHeading
+          title="Outstanding by parent and driver"
+          subtitle="Only driver-approved trip directions are included."
+          badge={`${balances.filter((balance) => balance.due > 0).length} pending`}
+        />
+        <div className="mt-4 space-y-3">
+          {balances.map((balance) => (
+            <article
+              key={balance.key}
+              className="rounded-2xl border border-[#e8dfc9] bg-white/72 p-3 sm:p-4"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-black uppercase tracking-[.1em] text-[#6C4BD3]">
+                    Parent → Driver
+                  </p>
+                  <p className="mt-1 text-wrap-safe font-heading text-base font-black text-[#202A44]">
+                    {balance.parentName}{' '}
+                    <span className="text-[#9a8f74]">→</span>{' '}
+                    {balance.driverName}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {balance.trips} approved{' '}
+                    {balance.trips === 1 ? 'trip' : 'trips'} ·{' '}
+                    {euro.format(balance.charged)} charged ·{' '}
+                    {euro.format(balance.paid)} received
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#fff1e9] px-4 py-2 text-left sm:text-right">
+                  <p className="text-[11px] font-black uppercase text-[#a14a27]">
+                    Pending
+                  </p>
+                  <p className="font-heading text-xl font-black text-[#FF6B2C]">
+                    {euro.format(balance.due)}
+                  </p>
+                </div>
+              </div>
+            </article>
+          ))}
+          {!balances.length && (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              Approved trip balances will appear here.
+            </p>
+          )}
+        </div>
+      </Card>
     </>
   );
 }
@@ -1899,7 +2070,9 @@ function FeesDashboard({
     </Card>
   );
 
-  const recordReceipt = async (event: React.FormEvent<HTMLFormElement>) => {
+  const recordReceipt = async (
+    event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
+  ) => {
     event.preventDefault();
     if (!selectedReceiptAccount) return;
     const amount = Number(receiptAmount);
@@ -2672,45 +2845,12 @@ function DriverDashboard({
   const due = fees.fees
     .filter((fee) => ['due', 'part_paid'].includes(fee.status))
     .reduce((sum, fee) => sum + Number(fee.balance), 0);
-  const today = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Dublin',
-  }).format(new Date());
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowKey = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Dublin',
   }).format(tomorrow);
   const tomorrowTrip = active.find((trip) => trip.serviceDate === tomorrowKey);
-  const todayRoute = driverTrips
-    .filter((trip) => trip.serviceDate === today)
-    .flatMap((trip) => {
-      const legs = [];
-      if (trip.schoolMine && trip.schoolStatus !== 'declined')
-        legs.push({
-          key: `${trip.id}-school`,
-          direction: 'school' as const,
-          time: trip.time,
-          from: trip.address,
-          to: trip.school,
-          children: trip.children,
-          school: trip.school,
-          status: trip.schoolStatus,
-        });
-      if (trip.homeMine && trip.homeStatus !== 'declined')
-        legs.push({
-          key: `${trip.id}-home`,
-          direction: 'home' as const,
-          time: trip.returnTime || trip.time,
-          from: trip.school,
-          to: trip.address,
-          children: trip.children,
-          school: trip.school,
-          status: trip.homeStatus,
-        });
-      return legs;
-    })
-    .sort((first, second) => first.time.localeCompare(second.time));
-  const todayLegs = todayRoute.length;
   const completedLegs = driverTrips.reduce(
     (count, trip) =>
       count +
@@ -2733,13 +2873,7 @@ function DriverDashboard({
       {tomorrowTrip && (
         <TomorrowCard accountRole="driver" trip={tomorrowTrip} />
       )}
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Today’s legs"
-          value={String(todayLegs)}
-          icon={Route}
-          tone="yellow"
-        />
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Stat
           label="Pending requests"
           value={String(active.filter((t) => t.status === 'awaiting').length)}
@@ -2799,6 +2933,18 @@ function DriverDashboard({
                   .map((leg) => {
                     const legStatus =
                       leg === 'school' ? trip.schoolStatus : trip.homeStatus;
+                    const transferTo =
+                      leg === 'school'
+                        ? trip.schoolTransferTo
+                        : trip.homeTransferTo;
+                    const transferBy =
+                      leg === 'school'
+                        ? trip.schoolTransferBy
+                        : trip.homeTransferBy;
+                    const transferAt =
+                      leg === 'school'
+                        ? trip.schoolTransferAt
+                        : trip.homeTransferAt;
                     const transferKey = `${trip.id}-${leg}`;
                     const replacementDrivers = drivers.filter(
                       (driver) => driver.id !== driverId,
@@ -2847,6 +2993,18 @@ function DriverDashboard({
                             </span>
                           </p>
                         </div>
+                        {transferTo && transferBy && (
+                          <p className="mt-2 rounded-lg bg-[#f0edff] px-2.5 py-2 text-xs font-bold leading-5 text-[#5a43b5]">
+                            Trip transferred to {transferTo} by {transferBy}
+                            {transferAt
+                              ? ` · ${new Intl.DateTimeFormat('en-IE', {
+                                  dateStyle: 'medium',
+                                  timeStyle: 'short',
+                                  timeZone: 'Europe/Dublin',
+                                }).format(new Date(transferAt))}`
+                              : ''}
+                          </p>
+                        )}
                         <div className="mt-3 grid gap-2 border-t border-[#e7eaf0] pt-3">
                           {legStatus === 'awaiting' && (
                             <div className="grid grid-cols-2 gap-2">
@@ -2943,98 +3101,165 @@ function DriverDashboard({
           )}
         </div>
       </Card>
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Card>
-          <CardHeading
-            title="Today’s route"
-            subtitle="Optimised pickup order"
-          />
-          <div className="route-line mt-5 space-y-5">
-            {todayRoute.map((route, i) => (
-              <div key={route.key} className="relative flex gap-3">
-                <span className="relative z-10 grid size-8 shrink-0 place-items-center rounded-full bg-[#fff0b0] text-xs font-black ring-4 ring-white">
-                  {i + 1}
-                </span>
-                <div>
-                  <p className="text-sm font-black">
-                    {route.time} · {route.children.join(' & ')}
-                  </p>
-                  <p className="text-wrap-safe text-xs text-muted-foreground">
-                    {route.from} → {route.to}
-                  </p>
-                  <p className="mt-1 text-xs font-bold capitalize text-[#6C4BD3]">
-                    {directionStyle[route.direction].short} ·{' '}
-                    {(route.status || 'awaiting').replaceAll('_', ' ')}
-                  </p>
-                </div>
-              </div>
-            ))}
-            {!todayRoute.length && (
-              <p className="py-5 text-center text-sm text-muted-foreground">
-                No trips are assigned for today.
-              </p>
-            )}
-          </div>
-        </Card>
-        <Card>
-          <CardHeading
-            title="Today’s children"
-            subtitle="Children assigned to your school runs today"
-          />
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {(['school', 'home'] as const).map((leg) => {
-              const children = todayRoute.filter(
-                (route) => route.direction === leg,
-              );
-              return (
-                <section
-                  key={leg}
-                  className={`rounded-2xl p-3 ${leg === 'school' ? 'bg-[#fff0b7]/75' : 'bg-[#dff0f8]/75'}`}
-                >
-                  <p className="text-sm font-black">
-                    {directionStyle[leg].short}
-                  </p>
-                  <div className="mt-2 space-y-2">
-                    {children.map((route) => (
-                      <div
-                        key={route.key}
-                        className="rounded-xl bg-white/75 p-2.5"
-                      >
-                        <p className="text-sm font-bold">
-                          {route.children.join(' & ')}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {route.time} · {route.school}
-                        </p>
-                      </div>
-                    ))}
-                    {!children.length && (
-                      <p className="py-3 text-center text-xs text-muted-foreground">
-                        No children assigned.
-                      </p>
-                    )}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-        </Card>
-      </div>
     </>
   );
 }
 
-function AdminSchoolsPage({ catalog }: { catalog: Catalog }) {
+function AdminSchoolsPage({
+  catalog,
+  onSaved,
+  notify,
+}: {
+  catalog: Catalog;
+  onSaved: () => Promise<void>;
+  notify: (message: string) => void;
+}) {
+  const [selectedId, setSelectedId] = useState('new');
+  const [saving, setSaving] = useState(false);
+  const selectedSchool = catalog.schools.find(
+    (school) => school.id === Number(selectedId),
+  );
+  const saveSchool = async (
+    event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
+  ) => {
+    event.preventDefault();
+    setSaving(true);
+    const form = new FormData(event.currentTarget);
+    const response = await fetch('/api/admin/schools', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        schoolId: selectedSchool?.id,
+        name: form.get('name'),
+        address: form.get('address'),
+        eircode: form.get('eircode'),
+        opensAt: form.get('opensAt'),
+        closesAt: form.get('closesAt'),
+        price: Number(form.get('price')),
+      }),
+    });
+    setSaving(false);
+    if (!response.ok)
+      return notify(
+        ((await response.json()) as { error?: string }).error ??
+          'Could not save this school.',
+      );
+    const result = (await response.json()) as { id: number };
+    await onSaved();
+    setSelectedId(String(result.id));
+    notify('School details and one-way fare saved.');
+  };
   return (
     <>
       <PageTitle
         eyebrow="Admin role"
-        title="School details"
-        subtitle="Review every active school, its address, operating hours and current one-way fare."
+        title="Schools & one-way fares"
+        subtitle="Manage each school and the price charged per child for one trip direction."
       />
+      <Card className="mb-5">
+        <CardHeading
+          title={
+            selectedSchool ? `Edit ${selectedSchool.name}` : 'Add a school'
+          }
+          subtitle="New bookings use the saved fare; historical fees stay unchanged."
+        />
+        <Field label="Choose a school to edit or add a new one">
+          <select
+            value={selectedId}
+            onChange={(event) => setSelectedId(event.target.value)}
+            className="form-control mt-3"
+          >
+            <option value="new">Add a new school</option>
+            {catalog.schools.map((school) => (
+              <option key={school.id} value={school.id}>
+                {school.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <form
+          key={selectedId}
+          onSubmit={saveSchool}
+          className="mt-4 grid gap-3 md:grid-cols-2"
+        >
+          <Field label="School name *">
+            <input
+              name="name"
+              required
+              defaultValue={selectedSchool?.name ?? ''}
+              className="form-control"
+            />
+          </Field>
+          <Field label="School Eircode *">
+            <input
+              name="eircode"
+              required
+              defaultValue={selectedSchool?.eircode ?? ''}
+              className="form-control uppercase"
+            />
+          </Field>
+          <div className="md:col-span-2">
+            <Field label="School address *">
+              <input
+                name="address"
+                required
+                defaultValue={selectedSchool?.address ?? ''}
+                className="form-control"
+              />
+            </Field>
+          </div>
+          <Field label="Opening time *">
+            <input
+              name="opensAt"
+              type="time"
+              required
+              defaultValue={selectedSchool?.opensAt ?? ''}
+              className="form-control"
+            />
+          </Field>
+          <Field label="Closing time *">
+            <input
+              name="closesAt"
+              type="time"
+              required
+              defaultValue={selectedSchool?.closesAt ?? ''}
+              className="form-control"
+            />
+          </Field>
+          <Field label="One-way fare per child *">
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 font-black">
+                €
+              </span>
+              <input
+                name="price"
+                type="number"
+                min="0.01"
+                step="0.01"
+                required
+                defaultValue={selectedSchool?.price ?? 5}
+                className="form-control pl-7"
+              />
+            </div>
+          </Field>
+          <div className="flex items-end">
+            <button
+              disabled={saving}
+              className="action-btn w-full justify-center bg-[#202A44] text-white disabled:opacity-50"
+              type="submit"
+            >
+              {saving
+                ? 'Saving…'
+                : selectedSchool
+                  ? 'Update school & fare'
+                  : 'Add school & fare'}
+            </button>
+          </div>
+        </form>
+      </Card>
       <Card>
         <CardHeading
-          title="Schools"
+          title="School directory"
           subtitle={`${catalog.schools.length} active ${catalog.schools.length === 1 ? 'location' : 'locations'}`}
         />
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
@@ -3085,77 +3310,6 @@ function AdminSchoolsPage({ catalog }: { catalog: Catalog }) {
             </p>
           )}
         </div>
-      </Card>
-    </>
-  );
-}
-
-function AdminPricingPage({
-  catalog,
-  price,
-  setPrice,
-  notify,
-}: {
-  catalog: Catalog;
-  price: number;
-  setPrice: (price: number) => void;
-  notify: (message: string) => void;
-}) {
-  const activeSchoolId = catalog.schools[0]?.id || 0;
-  const savePrice = async () => {
-    if (!activeSchoolId) return notify('Add a school before setting its fare.');
-    const response = await fetch('/api/admin/pricing', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ schoolId: activeSchoolId, price }),
-    });
-    if (response.ok) notify(`Default fare updated to ${euro.format(price)}.`);
-    else
-      notify(
-        ((await response.json()) as { error?: string }).error ??
-          'Could not save this price.',
-      );
-  };
-  return (
-    <>
-      <PageTitle
-        eyebrow="Admin role"
-        title="Trip fees"
-        subtitle="Set the standard amount charged per child for each one-way trip."
-      />
-      <Card className="max-w-2xl">
-        <CardHeading
-          title={catalog.schools[0]?.name || 'Default school fare'}
-          subtitle="New bookings use this price; historical booking fees remain unchanged."
-        />
-        <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <Field label="Price per child, per direction">
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 font-black">
-                €
-              </span>
-              <input
-                type="number"
-                min="1"
-                step="0.5"
-                value={price}
-                onChange={(event) => setPrice(Number(event.target.value))}
-                className="form-control pl-7"
-              />
-            </div>
-          </Field>
-          <button
-            type="button"
-            onClick={savePrice}
-            className="action-btn bg-[#2f6d3a] text-white"
-          >
-            Save trip fee
-          </button>
-        </div>
-        <p className="mt-3 rounded-xl bg-[#fff7d8] p-3 text-sm text-[#766a48]">
-          Example: two children travelling both ways costs{' '}
-          <strong className="text-foreground">{euro.format(price * 4)}</strong>.
-        </p>
       </Card>
     </>
   );
@@ -3292,14 +3446,10 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
 
 function AdminDashboard({
   trips,
-  catalog,
-  updateTrip,
   notify,
   onOpenParent,
 }: {
   trips: Trip[];
-  catalog: Catalog;
-  updateTrip: TripUpdater;
   notify: (message: string) => void;
   onOpenParent: () => void;
 }) {
@@ -3308,12 +3458,6 @@ function AdminDashboard({
   >([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [tripSearch, setTripSearch] = useState('');
-  const [reassigningTrip, setReassigningTrip] = useState<Trip | null>(null);
-  const [reassignDirection, setReassignDirection] = useState<'school' | 'home'>(
-    'school',
-  );
-  const [reassignDriverId, setReassignDriverId] = useState('');
-  const driverSelectRef = useRef<HTMLSelectElement>(null);
   const filteredTrips = tripSearch
     ? trips.filter((trip) =>
         `${trip.school} ${trip.parent} ${trip.children.join(' ')} ${trip.driver}`
@@ -3326,19 +3470,10 @@ function AdminDashboard({
     if (response.ok) setSignups(await response.json());
   };
   useEffect(() => {
-    void fetch('/api/admin/signups').then(async (response) => {
-      if (response.ok) setSignups(await response.json());
-    });
+    void loadSignups();
+    const timer = window.setInterval(() => void loadSignups(), 8000);
+    return () => window.clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (!reassigningTrip) return;
-    driverSelectRef.current?.focus();
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setReassigningTrip(null);
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [reassigningTrip]);
   const reviewSignup = async (
     userId: number,
     decision: 'approve' | 'reject',
@@ -3353,74 +3488,12 @@ function AdminDashboard({
       notify(`Signup ${decision === 'approve' ? 'approved' : 'rejected'}.`);
     } else notify('This signup could not be updated.');
   };
-  const eligibleDirections = (trip: Trip) => {
-    if (trip.paid > 0) return [] as ('school' | 'home')[];
-    if (
-      ['accepted', 'completed'].includes(trip.schoolStatus || '') ||
-      ['accepted', 'completed'].includes(trip.homeStatus || '')
-    )
-      return [] as ('school' | 'home')[];
-    const directions: ('school' | 'home')[] = [];
-    if (
-      trip.direction !== 'home' &&
-      ['awaiting', 'declined'].includes(trip.schoolStatus || trip.status)
-    )
-      directions.push('school');
-    if (
-      trip.direction !== 'school' &&
-      ['awaiting', 'declined'].includes(trip.homeStatus || trip.status)
-    )
-      directions.push('home');
-    return directions;
-  };
-  const disabledReason = (trip: Trip) => {
-    if (trip.paid > 0)
-      return 'A payment has already been recorded for this trip.';
-    if (
-      ['accepted', 'completed'].includes(trip.schoolStatus || '') ||
-      ['accepted', 'completed'].includes(trip.homeStatus || '')
-    )
-      return 'A driver has already accepted this trip.';
-    if (!catalog.drivers.length) return 'No approved drivers are available.';
-    return 'Only pending or declined trips can be reassigned.';
-  };
-  const openReassignment = (trip: Trip) => {
-    const directions = eligibleDirections(trip);
-    if (!directions.length) return notify(disabledReason(trip));
-    setReassignDirection(directions[0]);
-    setReassignDriverId('');
-    setReassigningTrip(trip);
-  };
-  const currentDriverId = reassigningTrip
-    ? reassignDirection === 'school'
-      ? reassigningTrip.schoolDriverId
-      : reassigningTrip.homeDriverId
-    : undefined;
-  const availableTargets = catalog.drivers.filter(
-    (driver) => driver.id !== currentDriverId,
-  );
-  const confirmReassignment = async () => {
-    if (!reassigningTrip || !reassignDriverId)
-      return notify('Choose a new driver before reassigning.');
-    const driver = catalog.drivers.find(
-      (item) => item.id === Number(reassignDriverId),
-    );
-    if (!driver) return notify('Choose an available driver.');
-    const updated = await updateTrip(
-      reassigningTrip.id,
-      { driver: driver.fullName, status: 'transferred' },
-      `${reassignDirection === 'school' ? 'To-school' : 'To-home'} trip reassigned to ${driver.fullName}.`,
-      reassignDirection,
-      driver.id,
-    );
-    if (updated) setReassigningTrip(null);
-  };
   return (
     <>
       <PageTitle
         eyebrow="Admin control centre"
         title="Today’s operations"
-        subtitle="Approve new accounts and resolve pending or declined trips."
+        subtitle="Approve new accounts and monitor every trip without changing driver decisions."
       />
       <Card className="mb-5 border-[#dfbd49]/60 bg-white/75 backdrop-blur-xl">
         <div className="flex items-start justify-between gap-4">
@@ -3514,13 +3587,7 @@ function AdminDashboard({
         )}
         <div className="mt-4 grid gap-3 md:hidden">
           {filteredTrips.map((trip) => (
-            <AdminTripCard
-              key={trip.id}
-              trip={trip}
-              onReassign={() => openReassignment(trip)}
-              reassignDisabled={!eligibleDirections(trip).length}
-              disabledReason={disabledReason(trip)}
-            />
+            <AdminTripCard key={trip.id} trip={trip} />
           ))}
         </div>
         <div className="mt-4 hidden overflow-x-auto md:block">
@@ -3532,9 +3599,6 @@ function AdminDashboard({
                 <th className="pb-3 font-extrabold">Driver</th>
                 <th className="pb-3 font-extrabold">Status</th>
                 <th className="pb-3 text-right font-extrabold">Total</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
               </tr>
             </thead>
             <tbody>
@@ -3564,23 +3628,6 @@ function AdminDashboard({
                   <td className="py-3 text-right font-black">
                     {euro.format(trip.total)}
                   </td>
-                  <td className="py-3 pl-3">
-                    <button
-                      type="button"
-                      aria-label={`Manage ${trip.parent}'s trip`}
-                      aria-haspopup="dialog"
-                      disabled={!eligibleDirections(trip).length}
-                      onClick={() => openReassignment(trip)}
-                      title={
-                        eligibleDirections(trip).length
-                          ? 'Choose a new driver'
-                          : disabledReason(trip)
-                      }
-                      className="grid size-11 place-items-center rounded-xl transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent"
-                    >
-                      <MoreHorizontal className="size-4" aria-hidden="true" />
-                    </button>
-                  </td>
                 </tr>
               ))}
             </tbody>
@@ -3592,122 +3639,11 @@ function AdminDashboard({
           </p>
         )}
       </Card>
-      {reassigningTrip && (
-        <div
-          className="fixed inset-0 z-[80] grid place-items-center bg-[#202A44]/35 p-4 backdrop-blur-sm"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setReassigningTrip(null);
-          }}
-        >
-          <dialog
-            open
-            aria-modal="true"
-            aria-labelledby="reassign-title"
-            className="w-full max-w-md rounded-3xl border border-white/80 bg-[#fffdf7]/95 p-5 shadow-2xl sm:p-6"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[.12em] text-primary">
-                  Trip operations
-                </p>
-                <h2
-                  id="reassign-title"
-                  className="mt-1 font-heading text-2xl font-black"
-                >
-                  Reassign driver
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {reassigningTrip.parent} · {reassigningTrip.shortDate}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReassigningTrip(null)}
-                aria-label="Close reassignment"
-                className="icon-button"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-            <div className="mt-5 grid gap-4">
-              <Field label="Trip direction">
-                <select
-                  value={reassignDirection}
-                  onChange={(event) => {
-                    setReassignDirection(
-                      event.target.value as 'school' | 'home',
-                    );
-                    setReassignDriverId('');
-                  }}
-                  className="form-control"
-                >
-                  {eligibleDirections(reassigningTrip).map((direction) => (
-                    <option key={direction} value={direction}>
-                      {direction === 'school'
-                        ? 'Home → School'
-                        : 'School → Home'}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="New driver">
-                <select
-                  ref={driverSelectRef}
-                  value={reassignDriverId}
-                  onChange={(event) => setReassignDriverId(event.target.value)}
-                  className="form-control"
-                >
-                  <option value="">Select an approved driver</option>
-                  {availableTargets.map((driver) => (
-                    <option key={driver.id} value={driver.id}>
-                      {driverLabel(driver)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {!availableTargets.length && (
-                <p className="rounded-xl bg-[#fff1ed] p-3 text-sm text-[#8f3f32]">
-                  No other approved driver is available for this direction.
-                </p>
-              )}
-            </div>
-            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setReassigningTrip(null)}
-                className="action-btn border bg-white"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!reassignDriverId || !availableTargets.length}
-                onClick={() => void confirmReassignment()}
-                className="action-btn bg-[#202A44] text-white disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <ArrowRightLeft className="size-4" aria-hidden="true" /> Assign
-                new driver
-              </button>
-            </div>
-          </dialog>
-        </div>
-      )}
     </>
   );
 }
 
-function AdminTripCard({
-  trip,
-  onReassign,
-  reassignDisabled = false,
-  disabledReason,
-}: {
-  trip: Trip;
-  onReassign?: () => void;
-  reassignDisabled?: boolean;
-  disabledReason?: string;
-}) {
+function AdminTripCard({ trip }: { trip: Trip }) {
   return (
     <article className="rounded-2xl border border-[#eee4cd] bg-white/80 p-4">
       <div className="flex items-start justify-between gap-3">
@@ -3739,22 +3675,10 @@ function AdminTripCard({
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-[#eadfbd] pt-3">
           <strong>{euro.format(trip.total)}</strong>
-          <button
-            type="button"
-            onClick={onReassign}
-            disabled={!onReassign || reassignDisabled}
-            title={reassignDisabled ? disabledReason : 'Choose a new driver'}
-            className="action-btn border border-[#dfd5bc] bg-white px-3"
-          >
-            <ArrowRightLeft className="size-4" />
-            Reassign
-          </button>
+          <span className="text-xs font-bold text-muted-foreground">
+            Read only
+          </span>
         </div>
-        {reassignDisabled && disabledReason && (
-          <p className="text-xs font-semibold leading-5 text-muted-foreground">
-            {disabledReason}
-          </p>
-        )}
       </div>
     </article>
   );
@@ -3783,6 +3707,17 @@ function NotificationPanel({
   >([]);
   const [loading, setLoading] = useState(true);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const loadNotifications = useCallback(async () => {
+    try {
+      const response = await fetch('/api/notifications');
+      if (!response.ok) return;
+      const items = (await response.json()) as typeof content;
+      setContent(items);
+      onUnreadChange(items.filter((item) => item.status !== 'read').length);
+    } finally {
+      setLoading(false);
+    }
+  }, [onUnreadChange]);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -3794,13 +3729,10 @@ function NotificationPanel({
   }, [onClose]);
 
   useEffect(() => {
-    void fetch('/api/notifications')
-      .then(async (response) => {
-        if (response.ok) setContent(await response.json());
-      })
-      .catch(() => undefined)
-      .finally(() => setLoading(false));
-  }, []);
+    void loadNotifications();
+    const timer = window.setInterval(() => void loadNotifications(), 8000);
+    return () => window.clearInterval(timer);
+  }, [loadNotifications]);
 
   const markAllRead = async () => {
     const response = await fetch('/api/notifications', {
@@ -4081,7 +4013,12 @@ function Status({ status }: { status: TripStatus }) {
 function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
   const status = leg === 'school' ? trip.schoolStatus : trip.homeStatus;
   const driver = leg === 'school' ? trip.schoolDriver : trip.homeDriver;
-  const transfer = leg === 'school' ? trip.schoolTransfer : trip.homeTransfer;
+  const transferTo =
+    leg === 'school' ? trip.schoolTransferTo : trip.homeTransferTo;
+  const transferBy =
+    leg === 'school' ? trip.schoolTransferBy : trip.homeTransferBy;
+  const transferAt =
+    leg === 'school' ? trip.schoolTransferAt : trip.homeTransferAt;
   const statusDetails: Record<string, { label: string; className: string }> = {
     awaiting: {
       label: 'Awaiting approval',
@@ -4118,8 +4055,17 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
           {detail.label}
         </span>
       </div>
-      {transfer && (
-        <p className="mt-2 text-xs font-bold text-[#6C4BD3]">{transfer}</p>
+      {transferTo && transferBy && (
+        <p className="mt-2 text-xs font-bold leading-5 text-[#6C4BD3]">
+          Trip transferred to {transferTo} by {transferBy}
+          {transferAt
+            ? ` · ${new Intl.DateTimeFormat('en-IE', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+                timeZone: 'Europe/Dublin',
+              }).format(new Date(transferAt))}`
+            : ''}
+        </p>
       )}
     </div>
   );

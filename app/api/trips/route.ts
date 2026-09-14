@@ -11,20 +11,36 @@ MAX(CASE WHEN l.direction='school' THEN ds.full_name END) AS schoolDriver,
 MAX(CASE WHEN l.direction='home' THEN dh.full_name END) AS homeDriver,
 MAX(CASE WHEN l.direction='school' THEN l.status END) AS schoolStatus,
 MAX(CASE WHEN l.direction='home' THEN l.status END) AS homeStatus,
-(SELECT source.full_name || ' transferred to ' || target.full_name
+(SELECT target.full_name
  FROM audit_events ae
  JOIN users source ON source.id=ae.actor_user_id
  JOIN users target ON target.id=CAST(json_extract(ae.details_json,'$.targetDriverId') AS INTEGER)
  WHERE ae.entity_type='trip' AND ae.entity_id=t.id AND ae.action='transfer'
  AND json_extract(ae.details_json,'$.legDirection')='school'
- ORDER BY ae.created_at DESC LIMIT 1) AS schoolTransfer,
-(SELECT source.full_name || ' transferred to ' || target.full_name
+ ORDER BY ae.created_at DESC LIMIT 1) AS schoolTransferTo,
+(SELECT source.full_name FROM audit_events ae JOIN users source ON source.id=ae.actor_user_id
+ WHERE ae.entity_type='trip' AND ae.entity_id=t.id AND ae.action='transfer'
+ AND json_extract(ae.details_json,'$.legDirection')='school'
+ ORDER BY ae.created_at DESC LIMIT 1) AS schoolTransferBy,
+(SELECT ae.created_at FROM audit_events ae
+ WHERE ae.entity_type='trip' AND ae.entity_id=t.id AND ae.action='transfer'
+ AND json_extract(ae.details_json,'$.legDirection')='school'
+ ORDER BY ae.created_at DESC LIMIT 1) AS schoolTransferAt,
+(SELECT target.full_name
  FROM audit_events ae
  JOIN users source ON source.id=ae.actor_user_id
  JOIN users target ON target.id=CAST(json_extract(ae.details_json,'$.targetDriverId') AS INTEGER)
  WHERE ae.entity_type='trip' AND ae.entity_id=t.id AND ae.action='transfer'
  AND json_extract(ae.details_json,'$.legDirection')='home'
- ORDER BY ae.created_at DESC LIMIT 1) AS homeTransfer
+ ORDER BY ae.created_at DESC LIMIT 1) AS homeTransferTo,
+(SELECT source.full_name FROM audit_events ae JOIN users source ON source.id=ae.actor_user_id
+ WHERE ae.entity_type='trip' AND ae.entity_id=t.id AND ae.action='transfer'
+ AND json_extract(ae.details_json,'$.legDirection')='home'
+ ORDER BY ae.created_at DESC LIMIT 1) AS homeTransferBy,
+(SELECT ae.created_at FROM audit_events ae
+ WHERE ae.entity_type='trip' AND ae.entity_id=t.id AND ae.action='transfer'
+ AND json_extract(ae.details_json,'$.legDirection')='home'
+ ORDER BY ae.created_at DESC LIMIT 1) AS homeTransferAt
 FROM trips t JOIN schools s ON s.id=t.school_id JOIN users p ON p.id=t.parent_id
 LEFT JOIN trip_children tc ON tc.trip_id=t.id LEFT JOIN children c ON c.id=tc.child_id
 LEFT JOIN trip_legs l ON l.trip_id=t.id LEFT JOIN users ds ON ds.id=CASE WHEN l.direction='school' THEN l.assigned_driver_id END LEFT JOIN users dh ON dh.id=CASE WHEN l.direction='home' THEN l.assigned_driver_id END`;
@@ -68,10 +84,8 @@ export async function GET() {
           .join(' / ');
         return {
           ...row,
-          schoolMine:
-            user.role !== 'driver' || Number(row.schoolDriverId) === user.id,
-          homeMine:
-            user.role !== 'driver' || Number(row.homeDriverId) === user.id,
+          schoolMine: Number(row.schoolDriverId) === user.id,
+          homeMine: Number(row.homeDriverId) === user.id,
           status: aggregateStatus,
           driver: driverLabel || 'Awaiting driver',
           children: (typeof row.childNames === 'string' ? row.childNames : '')
@@ -136,8 +150,7 @@ export async function POST(request: Request) {
       `SELECT c.id, c.parent_id AS parentId, c.school_id AS schoolId,
        COALESCE(c.home_address, p.address) AS homeAddress,
        COALESCE(c.home_eircode, p.eircode) AS homeEircode,
-       COALESCE(c.school_address, s.address) AS schoolAddress,
-       COALESCE(c.school_eircode, s.eircode) AS schoolEircode
+       s.address AS schoolAddress, s.eircode AS schoolEircode
        FROM children c JOIN users p ON p.id=c.parent_id JOIN schools s ON s.id=c.school_id
        WHERE c.id=? AND c.active=1`,
     )

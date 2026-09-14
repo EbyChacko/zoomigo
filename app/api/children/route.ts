@@ -4,11 +4,8 @@ import { jsonError, requireAppUser } from '@/lib/server-auth';
 const childSelect = `SELECT c.id, c.parent_id AS parentId, c.school_id AS schoolId,
 COALESCE(NULLIF(c.full_name, ''), TRIM(c.first_name || ' ' || c.last_name)) AS fullName,
 c.nickname, c.gender, c.age, c.class_name AS className,
-COALESCE(c.school_name, s.name) AS schoolName,
-COALESCE(c.school_address, s.address) AS schoolAddress,
-COALESCE(c.school_eircode, s.eircode) AS schoolEircode,
-COALESCE(c.school_opens_at, s.opens_at) AS schoolOpensAt,
-COALESCE(c.school_closes_at, s.closes_at) AS schoolClosesAt,
+s.name AS schoolName, s.address AS schoolAddress, s.eircode AS schoolEircode,
+s.opens_at AS schoolOpensAt, s.closes_at AS schoolClosesAt,
 COALESCE(c.home_address, p.address) AS homeAddress,
 COALESCE(c.home_eircode, p.eircode) AS homeEircode,
 c.photo_key AS photoKey, c.created_at AS createdAt
@@ -51,11 +48,7 @@ export async function POST(request: Request) {
     const gender = value('gender');
     const age = Number(value('age'));
     const className = value('className');
-    const schoolName = value('schoolName');
-    const schoolAddress = value('schoolAddress');
-    const schoolEircode = value('schoolEircode').toUpperCase();
-    const schoolOpensAt = value('schoolOpensAt');
-    const schoolClosesAt = value('schoolClosesAt');
+    const schoolId = Number(value('schoolId'));
     const homeAddress = value('homeAddress');
     const homeEircode = value('homeEircode').toUpperCase();
     const photo = form.get('photo');
@@ -68,16 +61,12 @@ export async function POST(request: Request) {
       age < 2 ||
       age > 19 ||
       !className ||
-      !schoolName ||
-      !schoolAddress ||
-      !schoolEircode ||
-      !/^\d{2}:\d{2}$/.test(schoolOpensAt) ||
-      !/^\d{2}:\d{2}$/.test(schoolClosesAt) ||
+      !schoolId ||
       !homeAddress ||
       !homeEircode
     ) {
       return Response.json(
-        { error: 'Complete all required child and school details.' },
+        { error: 'Complete the required child details and choose a school.' },
         { status: 400 },
       );
     }
@@ -96,25 +85,23 @@ export async function POST(request: Request) {
     }
 
     const now = Date.now();
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO schools (name, address, eircode, timezone, opens_at, closes_at, active, created_at)
-       VALUES (?, ?, ?, 'Europe/Dublin', ?, ?, 1, ?)`,
-    )
-      .bind(
-        schoolName,
-        schoolAddress,
-        schoolEircode,
-        schoolOpensAt,
-        schoolClosesAt,
-        now,
-      )
-      .run();
     const school = await env.DB.prepare(
-      'SELECT id FROM schools WHERE lower(name) = lower(?) LIMIT 1',
+      'SELECT id,name,address,eircode,opens_at AS opensAt,closes_at AS closesAt FROM schools WHERE id=? AND active=1',
     )
-      .bind(schoolName)
-      .first<{ id: number }>();
-    if (!school) throw new Error('School could not be saved.');
+      .bind(schoolId)
+      .first<{
+        id: number;
+        name: string;
+        address: string;
+        eircode: string;
+        opensAt: string;
+        closesAt: string;
+      }>();
+    if (!school)
+      return Response.json(
+        { error: 'Choose an active school.' },
+        { status: 400 },
+      );
 
     const child = await env.DB.prepare(
       `INSERT INTO children (
@@ -132,11 +119,11 @@ export async function POST(request: Request) {
         gender,
         age,
         className,
-        schoolName,
-        schoolAddress,
-        schoolEircode,
-        schoolOpensAt,
-        schoolClosesAt,
+        school.name,
+        school.address,
+        school.eircode,
+        school.opensAt,
+        school.closesAt,
         homeAddress,
         homeEircode,
         now,
@@ -169,7 +156,12 @@ export async function POST(request: Request) {
     await env.DB.prepare(
       "INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, details_json, created_at) VALUES (?, 'child', ?, 'created', ?, ?)",
     )
-      .bind(actor.id, child.id, JSON.stringify({ fullName, schoolName }), now)
+      .bind(
+        actor.id,
+        child.id,
+        JSON.stringify({ fullName, schoolName: school.name }),
+        now,
+      )
       .run();
 
     return Response.json({ id: child.id }, { status: 201 });
@@ -192,11 +184,7 @@ export async function PATCH(request: Request) {
     const gender = value('gender');
     const age = Number(value('age'));
     const className = value('className');
-    const schoolName = value('schoolName');
-    const schoolAddress = value('schoolAddress');
-    const schoolEircode = value('schoolEircode').toUpperCase();
-    const schoolOpensAt = value('schoolOpensAt');
-    const schoolClosesAt = value('schoolClosesAt');
+    const schoolId = Number(value('schoolId'));
     const homeAddress = value('homeAddress');
     const homeEircode = value('homeEircode').toUpperCase();
     const photo = form.get('photo');
@@ -209,16 +197,12 @@ export async function PATCH(request: Request) {
       age < 2 ||
       age > 19 ||
       !className ||
-      !schoolName ||
-      !schoolAddress ||
-      !schoolEircode ||
-      !/^\d{2}:\d{2}$/.test(schoolOpensAt) ||
-      !/^\d{2}:\d{2}$/.test(schoolClosesAt) ||
+      !schoolId ||
       !homeAddress ||
       !homeEircode
     )
       return Response.json(
-        { error: 'Complete all required child and school details.' },
+        { error: 'Complete the required child details and choose a school.' },
         { status: 400 },
       );
 
@@ -244,25 +228,23 @@ export async function PATCH(request: Request) {
     }
 
     const now = Date.now();
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO schools (name, address, eircode, timezone, opens_at, closes_at, active, created_at)
-       VALUES (?, ?, ?, 'Europe/Dublin', ?, ?, 1, ?)`,
-    )
-      .bind(
-        schoolName,
-        schoolAddress,
-        schoolEircode,
-        schoolOpensAt,
-        schoolClosesAt,
-        now,
-      )
-      .run();
     const school = await env.DB.prepare(
-      'SELECT id FROM schools WHERE lower(name)=lower(?) LIMIT 1',
+      'SELECT id,name,address,eircode,opens_at AS opensAt,closes_at AS closesAt FROM schools WHERE id=? AND active=1',
     )
-      .bind(schoolName)
-      .first<{ id: number }>();
-    if (!school) throw new Error('School could not be saved.');
+      .bind(schoolId)
+      .first<{
+        id: number;
+        name: string;
+        address: string;
+        eircode: string;
+        opensAt: string;
+        closesAt: string;
+      }>();
+    if (!school)
+      return Response.json(
+        { error: 'Choose an active school.' },
+        { status: 400 },
+      );
 
     let photoKey: string | null = null;
     let photoContentType: string | null = null;
@@ -298,11 +280,11 @@ export async function PATCH(request: Request) {
           gender,
           age,
           className,
-          schoolName,
-          schoolAddress,
-          schoolEircode,
-          schoolOpensAt,
-          schoolClosesAt,
+          school.name,
+          school.address,
+          school.eircode,
+          school.opensAt,
+          school.closesAt,
           homeAddress,
           homeEircode,
           photoKey,
@@ -322,11 +304,11 @@ export async function PATCH(request: Request) {
           gender,
           age,
           className,
-          schoolName,
-          schoolAddress,
-          schoolEircode,
-          schoolOpensAt,
-          schoolClosesAt,
+          school.name,
+          school.address,
+          school.eircode,
+          school.opensAt,
+          school.closesAt,
           homeAddress,
           homeEircode,
           childId,
@@ -344,7 +326,7 @@ export async function PATCH(request: Request) {
         childId,
         JSON.stringify({
           fullName,
-          schoolName,
+          schoolName: school.name,
           photoUpdated: Boolean(photoKey),
         }),
         now,

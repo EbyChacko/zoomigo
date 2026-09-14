@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     if (actor.role === 'parent' || view === 'parent') {
       predicate = 'f.parent_id=?';
       bindings = [actor.id];
-    } else if (actor.role === 'driver') {
+    } else if (actor.role === 'driver' || view === 'driver') {
       predicate = 'f.driver_id=?';
       bindings = [actor.id];
     }
