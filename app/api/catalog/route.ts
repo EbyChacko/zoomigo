@@ -24,7 +24,9 @@ export async function GET() {
         .bind(user.id)
         .all(),
       env.DB.prepare(
-        "SELECT id, full_name AS fullName, phone, address FROM users WHERE role = 'driver' AND active = 1 AND approval_status = 'approved' ORDER BY full_name",
+        `SELECT id, full_name AS fullName, phone, address, role FROM users
+         WHERE active=1 AND (role='admin' OR (role='driver' AND approval_status='approved'))
+         ORDER BY role='admin' DESC, full_name`,
       ).all(),
       env.DB.prepare(
         `SELECT c.id, c.parent_id AS parentId, c.school_id AS schoolId,

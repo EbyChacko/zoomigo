@@ -86,7 +86,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     const driver = await env.DB.prepare(
-      "SELECT id FROM users WHERE id=? AND role='driver' AND active=1 AND approval_status='approved'",
+      "SELECT id FROM users WHERE id=? AND active=1 AND (role='admin' OR (role='driver' AND approval_status='approved'))",
     )
       .bind(driverId)
       .first();

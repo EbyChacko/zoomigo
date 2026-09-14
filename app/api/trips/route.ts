@@ -182,7 +182,7 @@ export async function POST(request: Request) {
       .filter(Boolean);
     if (driverIds.length) {
       const drivers = await env.DB.prepare(
-        `SELECT COUNT(*) AS count FROM users WHERE id IN (${driverIds.map(() => '?').join(',')}) AND role='driver' AND active=1 AND approval_status='approved'`,
+        `SELECT COUNT(*) AS count FROM users WHERE id IN (${driverIds.map(() => '?').join(',')}) AND active=1 AND (role='admin' OR (role='driver' AND approval_status='approved'))`,
       )
         .bind(...driverIds)
         .first<{ count: number }>();

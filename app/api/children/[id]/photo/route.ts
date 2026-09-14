@@ -43,7 +43,7 @@ export async function GET(
     return new Response(object.body, {
       headers: {
         'content-type': child.contentType || 'application/octet-stream',
-        'cache-control': 'private, max-age=3600',
+        'cache-control': 'private, no-store',
         'content-length': String(object.size),
       },
     });

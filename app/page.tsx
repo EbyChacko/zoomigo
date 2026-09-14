@@ -20,6 +20,7 @@ import {
   MapPin,
   Menu,
   MoreHorizontal,
+  Pencil,
   Plus,
   Route,
   School,
@@ -68,7 +69,7 @@ type Catalog = {
     closesAt?: string;
     price?: number;
   }[];
-  drivers: { id: number; fullName: string }[];
+  drivers: { id: number; fullName: string; role?: Role }[];
   children: ChildProfile[];
 };
 
@@ -182,6 +183,7 @@ type TripUpdater = (
   message: string,
   legDirection?: 'school' | 'home',
   selectedDriverId?: number,
+  operation?: 'transfer' | 'reassign',
 ) => Promise<boolean>;
 
 const directionStyle = {
@@ -220,6 +222,19 @@ const euro = new Intl.NumberFormat('en-IE', {
   style: 'currency',
   currency: 'EUR',
 });
+
+const driverLabel = (driver: Catalog['drivers'][number]) =>
+  driver.role === 'admin' ? `${driver.fullName} (Admin)` : driver.fullName;
+
+const formatTripDate = (date?: string) =>
+  date
+    ? new Intl.DateTimeFormat('en-IE', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(`${date}T12:00:00`))
+    : 'Date unavailable';
 
 export default function HomePage() {
   const [session, setSession] = useState<Session>({ status: 'loading' });
@@ -296,16 +311,18 @@ export default function HomePage() {
     message: string,
     legDirection?: 'school' | 'home',
     selectedDriverId?: number,
+    operation?: 'transfer' | 'reassign',
   ) => {
     const trip = trips.find((item) => item.id === id);
     if (!trip) return false;
     {
       const action =
-        patch.status === 'accepted'
+        operation ??
+        (patch.status === 'accepted'
           ? 'accept'
           : patch.status === 'declined'
             ? 'decline'
-            : 'reassign';
+            : 'reassign');
       const targetDriverId =
         selectedDriverId ??
         catalog.drivers.find((driver) => driver.fullName === patch.driver)?.id;
@@ -1321,7 +1338,29 @@ function ChildrenDashboard({
   notify: (message: string) => void;
 }) {
   const [showForm, setShowForm] = useState(children.length === 0);
+  const [editingChild, setEditingChild] = useState<ChildProfile | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingChild(null);
+  };
+
+  const openNewStudent = () => {
+    if (showForm && !editingChild) return closeForm();
+    setEditingChild(null);
+    setShowForm(true);
+  };
+
+  const openEditStudent = (child: ChildProfile) => {
+    setEditingChild(child);
+    setShowForm(true);
+    window.requestAnimationFrame(() =>
+      document
+        .getElementById('student-profile-form')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    );
+  };
 
   const submit = async (
     event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
@@ -1329,9 +1368,11 @@ function ChildrenDashboard({
     event.preventDefault();
     setSaving(true);
     const form = event.currentTarget;
+    const formData = new FormData(form);
+    if (editingChild) formData.set('childId', String(editingChild.id));
     const response = await fetch('/api/children', {
-      method: 'POST',
-      body: new FormData(form),
+      method: editingChild ? 'PATCH' : 'POST',
+      body: formData,
     });
     setSaving(false);
     if (!response.ok) {
@@ -1342,9 +1383,13 @@ function ChildrenDashboard({
       return;
     }
     form.reset();
-    setShowForm(false);
+    closeForm();
     await onSaved();
-    notify('Child profile added. It is ready to use for bookings.');
+    notify(
+      editingChild
+        ? 'Student details updated.'
+        : 'Child profile added. It is ready to use for bookings.',
+    );
   };
 
   return (
@@ -1357,20 +1402,27 @@ function ChildrenDashboard({
           <button
             type="button"
             className="action-btn bg-[#FF6B2C] text-white"
-            onClick={() => setShowForm((value) => !value)}
+            onClick={openNewStudent}
           >
             <Plus className="size-4" />{' '}
-            {showForm ? 'Close form' : 'Add student'}
+            {showForm && !editingChild ? 'Close form' : 'Add student'}
           </button>
         }
       />
       {showForm && (
-        <Card className="mb-5">
+        <Card id="student-profile-form" className="mb-5 scroll-mt-28">
           <CardHeading
-            title="New student profile"
-            subtitle="Fields marked with * are required. Photos can be JPG, PNG or WebP up to 4 MB."
+            title={
+              editingChild ? 'Edit student profile' : 'New student profile'
+            }
+            subtitle={
+              editingChild
+                ? 'Update the saved details below. Leave the photo field empty to keep the current photo.'
+                : 'Fields marked with * are required. Photos can be JPG, PNG or WebP up to 4 MB.'
+            }
           />
           <form
+            key={editingChild?.id ?? 'new-student'}
             onSubmit={submit}
             className="mt-4 grid gap-3 md:grid-cols-2"
             encType="multipart/form-data"
@@ -1381,6 +1433,7 @@ function ChildrenDashboard({
                 required
                 className="form-control"
                 autoComplete="off"
+                defaultValue={editingChild?.fullName ?? ''}
               />
             </Field>
             <Field label="Nickname (optional)">
@@ -1388,13 +1441,14 @@ function ChildrenDashboard({
                 name="nickname"
                 className="form-control"
                 autoComplete="off"
+                defaultValue={editingChild?.nickname ?? ''}
               />
             </Field>
             <Field label="Gender *">
               <select
                 name="gender"
                 required
-                defaultValue=""
+                defaultValue={editingChild?.gender ?? ''}
                 className="form-control"
               >
                 <option value="" disabled>
@@ -1412,6 +1466,7 @@ function ChildrenDashboard({
                 min="2"
                 max="19"
                 className="form-control"
+                defaultValue={editingChild?.age ?? ''}
               />
             </Field>
             <Field label="Class *">
@@ -1420,6 +1475,7 @@ function ChildrenDashboard({
                 required
                 placeholder="e.g. 3rd Class"
                 className="form-control"
+                defaultValue={editingChild?.className ?? ''}
               />
             </Field>
             <Field label="Child photo">
@@ -1434,18 +1490,29 @@ function ChildrenDashboard({
               <p className="font-heading text-lg font-bold">School details</p>
             </div>
             <Field label="School name *">
-              <input name="schoolName" required className="form-control" />
+              <input
+                name="schoolName"
+                required
+                className="form-control"
+                defaultValue={editingChild?.schoolName ?? ''}
+              />
             </Field>
             <Field label="School Eircode *">
               <input
                 name="schoolEircode"
                 required
                 className="form-control uppercase"
+                defaultValue={editingChild?.schoolEircode ?? ''}
               />
             </Field>
             <div className="md:col-span-2">
               <Field label="School address *">
-                <input name="schoolAddress" required className="form-control" />
+                <input
+                  name="schoolAddress"
+                  required
+                  className="form-control"
+                  defaultValue={editingChild?.schoolAddress ?? ''}
+                />
               </Field>
             </div>
             <Field label="School opening time *">
@@ -1454,6 +1521,7 @@ function ChildrenDashboard({
                 required
                 type="time"
                 className="form-control"
+                defaultValue={editingChild?.schoolOpensAt ?? ''}
               />
             </Field>
             <Field label="School closing time *">
@@ -1462,6 +1530,7 @@ function ChildrenDashboard({
                 required
                 type="time"
                 className="form-control"
+                defaultValue={editingChild?.schoolClosesAt ?? ''}
               />
             </Field>
             <div className="md:col-span-2 mt-1 border-t border-border pt-3">
@@ -1471,7 +1540,9 @@ function ChildrenDashboard({
               <input
                 name="homeAddress"
                 required
-                defaultValue={session.address ?? ''}
+                defaultValue={
+                  editingChild?.homeAddress ?? session.address ?? ''
+                }
                 className="form-control"
               />
             </Field>
@@ -1479,14 +1550,29 @@ function ChildrenDashboard({
               <input
                 name="homeEircode"
                 required
-                defaultValue={session.eircode ?? ''}
+                defaultValue={
+                  editingChild?.homeEircode ?? session.eircode ?? ''
+                }
                 className="form-control uppercase"
               />
             </Field>
-            <div className="md:col-span-2">
+            <div className="flex flex-wrap gap-2 md:col-span-2">
               <PrimaryButton onClick={() => undefined} disabled={saving}>
-                {saving ? 'Saving student…' : 'Save student profile'}
+                {saving
+                  ? 'Saving student…'
+                  : editingChild
+                    ? 'Save changes'
+                    : 'Save student profile'}
               </PrimaryButton>
+              {editingChild && (
+                <button
+                  type="button"
+                  onClick={closeForm}
+                  className="action-btn border border-[#c9d2df] bg-white text-[#202A44]"
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </form>
         </Card>
@@ -1552,6 +1638,15 @@ function ChildrenDashboard({
                     Student ID ZM-{String(child.id).padStart(5, '0')}
                   </p>
                 </div>
+              </div>
+              <div className="border-t border-[#dfe4eb] px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => openEditStudent(child)}
+                  className="action-btn w-full justify-center border border-[#c9d2df] bg-white text-[#202A44] sm:w-auto"
+                >
+                  <Pencil className="size-4" /> Edit student details
+                </button>
               </div>
             </article>
           ))}
@@ -2455,7 +2550,7 @@ function ParentDashboard({
                             <option value="">Choose a driver</option>
                             {catalog.drivers.map((driver) => (
                               <option key={driver.id} value={driver.id}>
-                                {driver.fullName}
+                                {driverLabel(driver)}
                               </option>
                             ))}
                           </select>
@@ -2502,7 +2597,7 @@ function ParentDashboard({
                             <option value="">Choose a driver</option>
                             {catalog.drivers.map((driver) => (
                               <option key={driver.id} value={driver.id}>
-                                {driver.fullName}
+                                {driverLabel(driver)}
                               </option>
                             ))}
                           </select>
@@ -2567,13 +2662,7 @@ function DriverDashboard({
   driverName: string;
   drivers: Catalog['drivers'];
   fees: FeeData;
-  updateTrip: (
-    id: number,
-    patch: Partial<Trip>,
-    message: string,
-    legDirection?: 'school' | 'home',
-    selectedDriverId?: number,
-  ) => void;
+  updateTrip: TripUpdater;
 }) {
   const [transferTargets, setTransferTargets] = useState<
     Record<string, number | undefined>
@@ -2682,86 +2771,117 @@ function DriverDashboard({
               key={trip.id}
               className="rounded-2xl border border-[#eee4cd] bg-[#fffcf5] p-4"
             >
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-                <div className="flex min-w-[92px] items-center gap-3 lg:block">
-                  <p className="text-lg font-black">{trip.time}</p>
-                  <p className="text-xs font-bold text-muted-foreground">
-                    {trip.shortDate}
-                  </p>
-                </div>
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-col gap-3 border-b border-[#eee4cd] pb-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <strong>{trip.children.join(' & ')}</strong>
+                    <strong className="text-base">
+                      {trip.children.join(' & ')}
+                    </strong>
                     <Status status={trip.status} />
                     <DirectionBadge direction={trip.direction} />
                   </div>
-                  <p className="text-wrap-safe mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
-                    <MapPin className="mt-0.5 size-3.5 shrink-0" />
-                    <span>
-                      {trip.address}, {trip.eircode} → {trip.school}
-                    </span>
-                  </p>
                   <p className="mt-1 text-xs font-bold text-[#56644e]">
                     Parent: {trip.parent} · {trip.children.length}{' '}
                     {trip.children.length === 1 ? 'child' : 'children'} ·{' '}
                     {euro.format(trip.total)}
                   </p>
                 </div>
-                <div className="grid gap-2">
-                  {(['school', 'home'] as const)
-                    .filter((leg) =>
-                      leg === 'school' ? trip.schoolMine : trip.homeMine,
-                    )
-                    .map((leg) => {
-                      const legStatus =
-                        leg === 'school' ? trip.schoolStatus : trip.homeStatus;
-                      const transferKey = `${trip.id}-${leg}`;
-                      const replacementDrivers = drivers.filter(
-                        (driver) => driver.id !== driverId,
-                      );
-                      const selectedReplacement = replacementDrivers.find(
-                        (driver) => driver.id === transferTargets[transferKey],
-                      );
-                      return (
-                        <div
-                          key={leg}
-                          className="flex flex-wrap items-center gap-2 rounded-xl bg-white p-2"
-                        >
-                          <span className="text-xs font-black text-[#202A44]">
-                            {directionStyle[leg].short}
+                <p className="flex shrink-0 items-center gap-1.5 text-xs font-extrabold text-[#526078]">
+                  <CalendarDays className="size-4 text-[#6C4BD3]" />
+                  {formatTripDate(trip.serviceDate)}
+                </p>
+              </div>
+              <div className="mt-3 grid gap-3 xl:grid-cols-2">
+                {(['school', 'home'] as const)
+                  .filter((leg) =>
+                    leg === 'school' ? trip.schoolMine : trip.homeMine,
+                  )
+                  .map((leg) => {
+                    const legStatus =
+                      leg === 'school' ? trip.schoolStatus : trip.homeStatus;
+                    const transferKey = `${trip.id}-${leg}`;
+                    const replacementDrivers = drivers.filter(
+                      (driver) => driver.id !== driverId,
+                    );
+                    const selectedReplacement = replacementDrivers.find(
+                      (driver) => driver.id === transferTargets[transferKey],
+                    );
+                    const pickupTime =
+                      leg === 'school'
+                        ? trip.time
+                        : trip.returnTime || trip.time;
+                    const routeFrom =
+                      leg === 'school'
+                        ? `${trip.address}, ${trip.eircode}`
+                        : `${trip.school}${trip.schoolAddress ? `, ${trip.schoolAddress}` : ''}`;
+                    const routeTo =
+                      leg === 'school'
+                        ? `${trip.school}${trip.schoolAddress ? `, ${trip.schoolAddress}` : ''}`
+                        : `${trip.address}, ${trip.eircode}`;
+                    return (
+                      <section
+                        key={leg}
+                        className="rounded-xl border border-[#e7eaf0] bg-white/85 p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-heading text-sm font-bold text-[#202A44]">
+                            {directionStyle[leg].label}
                           </span>
+                          <span className="rounded-full bg-[#f3f5f7] px-2.5 py-1 text-[11px] font-extrabold capitalize text-[#526078]">
+                            {(legStatus || 'awaiting').replaceAll('_', ' ')}
+                          </span>
+                        </div>
+                        <div className="mt-2 grid gap-2 text-xs text-[#526078] sm:grid-cols-2">
+                          <p className="flex items-center gap-1.5 font-bold">
+                            <CalendarDays className="size-3.5 shrink-0 text-[#6C4BD3]" />
+                            {formatTripDate(trip.serviceDate)}
+                          </p>
+                          <p className="flex items-center gap-1.5 font-bold">
+                            <Clock3 className="size-3.5 shrink-0 text-[#FF6B2C]" />
+                            Pickup at {pickupTime}
+                          </p>
+                          <p className="text-wrap-safe flex items-start gap-1.5 sm:col-span-2">
+                            <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#19C3C8]" />
+                            <span>
+                              {routeFrom} → {routeTo}
+                            </span>
+                          </p>
+                        </div>
+                        <div className="mt-3 grid gap-2 border-t border-[#e7eaf0] pt-3">
                           {legStatus === 'awaiting' && (
-                            <>
+                            <div className="grid grid-cols-2 gap-2">
                               <button
+                                type="button"
                                 onClick={() =>
-                                  updateTrip(
+                                  void updateTrip(
                                     trip.id,
                                     { status: 'accepted' },
                                     `${directionStyle[leg].short} trip accepted.`,
                                     leg,
                                   )
                                 }
-                                className="action-btn bg-[#2f6d3a] text-white"
+                                className="action-btn min-h-11 justify-center bg-[#2f6d3a] text-white"
                               >
                                 <Check className="size-4" /> Accept
                               </button>
                               <button
+                                type="button"
                                 onClick={() =>
-                                  updateTrip(
+                                  void updateTrip(
                                     trip.id,
                                     { status: 'declined' },
                                     `${directionStyle[leg].short} trip declined.`,
                                     leg,
                                   )
                                 }
-                                className="action-btn border border-[#e6a79e] bg-white text-[#a94335]"
+                                className="action-btn min-h-11 justify-center border border-[#e6a79e] bg-white text-[#a94335]"
                               >
                                 <X className="size-4" /> Decline
                               </button>
-                            </>
+                            </div>
                           )}
                           {legStatus !== 'completed' && (
-                            <div className="flex min-w-0 flex-1 flex-wrap gap-2 sm:flex-nowrap">
+                            <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                               <select
                                 aria-label={`New driver for ${directionStyle[leg].short}`}
                                 value={transferTargets[transferKey] ?? ''}
@@ -2773,7 +2893,7 @@ function DriverDashboard({
                                       Number(event.target.value) || undefined,
                                   }))
                                 }
-                                className="form-control min-w-[170px] flex-1"
+                                className="form-control min-w-0 w-full"
                               >
                                 <option value="">
                                   {replacementDrivers.length
@@ -2782,7 +2902,7 @@ function DriverDashboard({
                                 </option>
                                 {replacementDrivers.map((driver) => (
                                   <option key={driver.id} value={driver.id}>
-                                    {driver.fullName}
+                                    {driverLabel(driver)}
                                   </option>
                                 ))}
                               </select>
@@ -2791,7 +2911,7 @@ function DriverDashboard({
                                 disabled={!selectedReplacement}
                                 onClick={() => {
                                   if (!selectedReplacement) return;
-                                  updateTrip(
+                                  void updateTrip(
                                     trip.id,
                                     {
                                       status: 'transferred',
@@ -2800,21 +2920,27 @@ function DriverDashboard({
                                     `Trip transferred to ${selectedReplacement.fullName}.`,
                                     leg,
                                     selectedReplacement.id,
+                                    'transfer',
                                   );
                                 }}
-                                className="action-btn border border-[#ded5bd] bg-white disabled:cursor-not-allowed disabled:opacity-45"
+                                className="action-btn min-h-11 justify-center border border-[#ded5bd] bg-white disabled:cursor-not-allowed disabled:opacity-45"
                               >
                                 <ArrowRightLeft className="size-4" /> Transfer
                               </button>
                             </div>
                           )}
                         </div>
-                      );
-                    })}
-                </div>
+                      </section>
+                    );
+                  })}
               </div>
             </div>
           ))}
+          {!active.length && (
+            <p className="rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-8 text-center text-sm text-muted-foreground">
+              No active trip requests are assigned to you.
+            </p>
+          )}
         </div>
       </Card>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
@@ -3535,7 +3661,7 @@ function AdminDashboard({
                   <option value="">Select an approved driver</option>
                   {availableTargets.map((driver) => (
                     <option key={driver.id} value={driver.id}>
-                      {driver.fullName}
+                      {driverLabel(driver)}
                     </option>
                   ))}
                 </select>
@@ -3855,12 +3981,15 @@ function PageTitle({
 function Card({
   children,
   className = '',
+  id,
 }: {
   children: React.ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
     <section
+      id={id}
       className={`w-full rounded-2xl border border-border bg-white p-3 shadow-[0_8px_24px_rgba(35,51,38,.06)] sm:p-4 ${className}`}
     >
       {children}
@@ -3877,8 +4006,8 @@ function CardHeading({
   badge?: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
         <h2 className="font-heading text-lg font-bold">{title}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
       </div>
@@ -3998,8 +4127,8 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
 function TripMini({ trip }: { trip: Trip }) {
   return (
     <article className="rounded-2xl border border-[#eee4cd] bg-[#fffcf5] p-4">
-      <div className="flex items-start justify-between">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
           <p className="text-sm font-black">
             {trip.shortDate} · {trip.time}
           </p>

@@ -64,7 +64,7 @@ export async function PATCH(
       ].filter((id): id is number => Boolean(id));
       if (driverIds.length) {
         const availableDrivers = await env.DB.prepare(
-          `SELECT COUNT(*) AS count FROM users WHERE id IN (${driverIds.map(() => '?').join(',')}) AND role='driver' AND active=1 AND approval_status='approved'`,
+          `SELECT COUNT(*) AS count FROM users WHERE id IN (${driverIds.map(() => '?').join(',')}) AND active=1 AND (role='admin' OR (role='driver' AND approval_status='approved'))`,
         )
           .bind(...driverIds)
           .first<{ count: number }>();
@@ -333,7 +333,7 @@ export async function PATCH(
           { error: 'Only an administrator can manually reassign a trip.' },
           { status: 403 },
         );
-      if (action === 'transfer' && actor.role !== 'driver')
+      if (action === 'transfer' && !['driver', 'admin'].includes(actor.role))
         return Response.json(
           { error: 'Only the assigned driver can transfer this trip.' },
           { status: 403 },
@@ -345,7 +345,7 @@ export async function PATCH(
           { status: 400 },
         );
       const availableDriver = await env.DB.prepare(
-        "SELECT id FROM users WHERE id=? AND role='driver' AND active=1 AND approval_status='approved'",
+        "SELECT id FROM users WHERE id=? AND active=1 AND (role='admin' OR (role='driver' AND approval_status='approved'))",
       )
         .bind(target)
         .first();
@@ -386,7 +386,7 @@ export async function PATCH(
         action === 'transfer'
           ? await env.DB.prepare(
               `UPDATE trip_legs SET assigned_driver_id=?,status='awaiting',updated_at=?
-               WHERE trip_id=? AND direction=? AND status IN ('awaiting','accepted') AND assigned_driver_id=? AND assigned_driver_id!=?`,
+               WHERE trip_id=? AND direction=? AND status IN ('awaiting','accepted','declined') AND assigned_driver_id=? AND assigned_driver_id!=?`,
             )
               .bind(target, now, tripId, legDirection, actor.id, target)
               .run()

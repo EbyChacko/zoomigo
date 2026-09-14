@@ -177,3 +177,181 @@ export async function POST(request: Request) {
     return jsonError(error);
   }
 }
+
+export async function PATCH(request: Request) {
+  try {
+    const actor = await requireAppUser(['parent', 'driver', 'admin']);
+    const form = await request.formData();
+    const value = (name: string) => {
+      const entry = form.get(name);
+      return typeof entry === 'string' ? entry.trim() : '';
+    };
+    const childId = Number(value('childId'));
+    const fullName = value('fullName');
+    const nickname = value('nickname');
+    const gender = value('gender');
+    const age = Number(value('age'));
+    const className = value('className');
+    const schoolName = value('schoolName');
+    const schoolAddress = value('schoolAddress');
+    const schoolEircode = value('schoolEircode').toUpperCase();
+    const schoolOpensAt = value('schoolOpensAt');
+    const schoolClosesAt = value('schoolClosesAt');
+    const homeAddress = value('homeAddress');
+    const homeEircode = value('homeEircode').toUpperCase();
+    const photo = form.get('photo');
+
+    if (
+      !childId ||
+      !fullName ||
+      !['male', 'female'].includes(gender) ||
+      !Number.isInteger(age) ||
+      age < 2 ||
+      age > 19 ||
+      !className ||
+      !schoolName ||
+      !schoolAddress ||
+      !schoolEircode ||
+      !/^\d{2}:\d{2}$/.test(schoolOpensAt) ||
+      !/^\d{2}:\d{2}$/.test(schoolClosesAt) ||
+      !homeAddress ||
+      !homeEircode
+    )
+      return Response.json(
+        { error: 'Complete all required child and school details.' },
+        { status: 400 },
+      );
+
+    const ownedChild = await env.DB.prepare(
+      'SELECT id FROM children WHERE id=? AND parent_id=? AND active=1',
+    )
+      .bind(childId, actor.id)
+      .first();
+    if (!ownedChild)
+      return Response.json({ error: 'Student not found.' }, { status: 404 });
+
+    if (photo instanceof File && photo.size) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type))
+        return Response.json(
+          { error: 'Use a JPG, PNG, or WebP photo.' },
+          { status: 400 },
+        );
+      if (photo.size > 4 * 1024 * 1024)
+        return Response.json(
+          { error: 'The child photo must be smaller than 4 MB.' },
+          { status: 400 },
+        );
+    }
+
+    const now = Date.now();
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO schools (name, address, eircode, timezone, opens_at, closes_at, active, created_at)
+       VALUES (?, ?, ?, 'Europe/Dublin', ?, ?, 1, ?)`,
+    )
+      .bind(
+        schoolName,
+        schoolAddress,
+        schoolEircode,
+        schoolOpensAt,
+        schoolClosesAt,
+        now,
+      )
+      .run();
+    const school = await env.DB.prepare(
+      'SELECT id FROM schools WHERE lower(name)=lower(?) LIMIT 1',
+    )
+      .bind(schoolName)
+      .first<{ id: number }>();
+    if (!school) throw new Error('School could not be saved.');
+
+    let photoKey: string | null = null;
+    let photoContentType: string | null = null;
+    if (photo instanceof File && photo.size) {
+      const extension =
+        photo.type === 'image/png'
+          ? 'png'
+          : photo.type === 'image/webp'
+            ? 'webp'
+            : 'jpg';
+      photoKey = `children/${actor.id}/${childId}-${crypto.randomUUID()}.${extension}`;
+      photoContentType = photo.type;
+      await env.KID_PHOTOS.put(photoKey, await photo.arrayBuffer(), {
+        httpMetadata: { contentType: photo.type },
+        customMetadata: {
+          childId: String(childId),
+          parentId: String(actor.id),
+        },
+      });
+    }
+
+    const update = photoKey
+      ? env.DB.prepare(
+          `UPDATE children SET school_id=?,full_name=?,first_name=?,nickname=?,gender=?,age=?,class_name=?,
+           school_name=?,school_address=?,school_eircode=?,school_opens_at=?,school_closes_at=?,
+           home_address=?,home_eircode=?,photo_key=?,photo_content_type=?
+           WHERE id=? AND parent_id=?`,
+        ).bind(
+          school.id,
+          fullName,
+          fullName,
+          nickname || null,
+          gender,
+          age,
+          className,
+          schoolName,
+          schoolAddress,
+          schoolEircode,
+          schoolOpensAt,
+          schoolClosesAt,
+          homeAddress,
+          homeEircode,
+          photoKey,
+          photoContentType,
+          childId,
+          actor.id,
+        )
+      : env.DB.prepare(
+          `UPDATE children SET school_id=?,full_name=?,first_name=?,nickname=?,gender=?,age=?,class_name=?,
+           school_name=?,school_address=?,school_eircode=?,school_opens_at=?,school_closes_at=?,
+           home_address=?,home_eircode=? WHERE id=? AND parent_id=?`,
+        ).bind(
+          school.id,
+          fullName,
+          fullName,
+          nickname || null,
+          gender,
+          age,
+          className,
+          schoolName,
+          schoolAddress,
+          schoolEircode,
+          schoolOpensAt,
+          schoolClosesAt,
+          homeAddress,
+          homeEircode,
+          childId,
+          actor.id,
+        );
+    const result = await update.run();
+    if (!result.meta.changes)
+      return Response.json({ error: 'Student not found.' }, { status: 404 });
+
+    await env.DB.prepare(
+      "INSERT INTO audit_events (actor_user_id,entity_type,entity_id,action,details_json,created_at) VALUES (?,'child',?,'updated',?,?)",
+    )
+      .bind(
+        actor.id,
+        childId,
+        JSON.stringify({
+          fullName,
+          schoolName,
+          photoUpdated: Boolean(photoKey),
+        }),
+        now,
+      )
+      .run();
+    return Response.json({ id: childId });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
