@@ -100,8 +100,9 @@ export async function GET() {
             .filter(Boolean)
             .map(Number),
           shortDate: new Intl.DateTimeFormat('en-IE', {
-            day: 'numeric',
+            day: '2-digit',
             month: 'short',
+            year: 'numeric',
           }).format(
             new Date(
               `${typeof row.serviceDate === 'string' ? row.serviceDate : ''}T12:00:00`,

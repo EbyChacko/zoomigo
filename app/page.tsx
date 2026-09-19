@@ -237,15 +237,45 @@ const euro = new Intl.NumberFormat('en-IE', {
 const driverLabel = (driver: Catalog['drivers'][number]) =>
   driver.role === 'admin' ? `${driver.fullName} (Admin)` : driver.fullName;
 
+const dateFormatter = new Intl.DateTimeFormat('en-IE', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+});
+
 const formatTripDate = (date?: string) =>
   date
-    ? new Intl.DateTimeFormat('en-IE', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      }).format(new Date(`${date}T12:00:00`))
+    ? dateFormatter.format(new Date(`${date}T12:00:00`))
     : 'Date unavailable';
+
+const normalizeAmPm = (value: string) =>
+  value.replace(/\s*a\.m\.$/i, ' AM').replace(/\s*p\.m\.$/i, ' PM');
+
+const formatClockTime = (time?: string) => {
+  if (!time) return 'Time unavailable';
+  const [hours, minutes] = time.split(':').map(Number);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return time;
+  return normalizeAmPm(
+    new Intl.DateTimeFormat('en-IE', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(2000, 0, 1, hours, minutes)),
+  );
+};
+
+const formatDateTime = (value: number | string | Date) =>
+  normalizeAmPm(
+    new Intl.DateTimeFormat('en-IE', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'Europe/Dublin',
+    }).format(new Date(value)),
+  );
 
 const ageFromDateOfBirth = (dateOfBirth?: string | null) => {
   if (!dateOfBirth) return null;
@@ -294,7 +324,6 @@ export default function HomePage() {
       ? false
       : window.localStorage.getItem('zoomigo-sidebar-collapsed') === 'true',
   );
-  const [sidebarHovered, setSidebarHovered] = useState(false);
   const [toast, setToast] = useState('');
   const [activeSection, setActiveSection] = useState(() =>
     typeof window === 'undefined'
@@ -305,7 +334,6 @@ export default function HomePage() {
 
   const setCollapsedSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
-    if (!collapsed) setSidebarHovered(false);
     window.localStorage.setItem(
       'zoomigo-sidebar-collapsed',
       String(collapsed),
@@ -519,7 +547,7 @@ export default function HomePage() {
   const displayedSection = allowedSections[role].includes(activeSection)
     ? activeSection
     : 'dashboard';
-  const sidebarExpanded = !sidebarCollapsed || sidebarHovered;
+  const sidebarExpanded = !sidebarCollapsed;
   const utilityItems = buildUtilityRailItems(role, trips);
   const showUtilityRail = utilityItems.length > 0;
   return (
@@ -544,8 +572,6 @@ export default function HomePage() {
           activeSection={displayedSection}
           onNavigate={navigate}
           collapsed={sidebarCollapsed}
-          expanded={sidebarExpanded}
-          onHoverChange={setSidebarHovered}
           onCollapsedChange={setCollapsedSidebar}
         />
         <RightUtilityRail role={role} items={utilityItems} />
@@ -1271,7 +1297,7 @@ function RightUtilityRail({
                 </p>
                 {item.time && (
                   <span className="shrink-0 rounded-lg bg-[#fff1bd] px-2 py-1 text-xs font-black">
-                    {item.time}
+                    {formatClockTime(item.time)}
                   </span>
                 )}
               </div>
@@ -1297,8 +1323,6 @@ function Sidebar({
   activeSection,
   onNavigate,
   collapsed,
-  expanded,
-  onHoverChange,
   onCollapsedChange,
 }: {
   role: Role;
@@ -1308,8 +1332,6 @@ function Sidebar({
   activeSection: string;
   onNavigate: (section: string) => void;
   collapsed: boolean;
-  expanded: boolean;
-  onHoverChange: (hovered: boolean) => void;
   onCollapsedChange: (collapsed: boolean) => void;
 }) {
   const menus = {
@@ -1374,9 +1396,7 @@ function Sidebar({
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        onMouseEnter={() => collapsed && onHoverChange(true)}
-        onMouseLeave={() => onHoverChange(false)}
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} ${expanded ? 'lg:w-[264px]' : 'lg:w-[72px]'} glass-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(292px,90vw)] flex-col overflow-x-hidden overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-2xl transition-[transform,width] duration-200 lg:bottom-0 lg:top-0 lg:z-50 lg:h-dvh lg:translate-x-0 lg:px-3 lg:pt-16`}
+        className={`${open ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'lg:w-[72px]' : 'lg:w-[264px]'} glass-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(292px,90vw)] flex-col overflow-x-hidden overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-2xl transition-[transform,width] duration-200 lg:bottom-0 lg:top-0 lg:z-50 lg:h-dvh lg:translate-x-0 lg:overflow-visible lg:px-3 lg:pt-16`}
       >
         <button
           type="button"
@@ -1392,12 +1412,12 @@ function Sidebar({
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-pressed={collapsed}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute right-3 top-3 hidden size-9 place-items-center rounded-lg border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 lg:grid"
+          className="absolute left-3 top-3 hidden size-9 place-items-center rounded-lg border border-transparent bg-transparent text-white transition-colors hover:bg-white/15 focus-visible:bg-white/15 lg:grid"
         >
           <PanelLeft aria-hidden="true" className="size-[18px]" />
         </button>
-        <div className={`mb-6 rounded-2xl border border-white/20 bg-white/10 p-3 text-white shadow-sm backdrop-blur-xl ${!expanded ? 'lg:p-1.5' : ''}`}>
-          <div className={`flex items-center gap-3 ${!expanded ? 'lg:justify-center' : ''}`}>
+        <div className={`mb-6 rounded-2xl border border-white/20 bg-white/10 p-3 text-white shadow-sm backdrop-blur-xl ${collapsed ? 'lg:p-1.5' : ''}`}>
+          <div className={`flex items-center gap-3 ${collapsed ? 'lg:justify-center' : ''}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#FFE66D] text-sm font-black text-[#202A44]">
               {name
                 .split(' ')
@@ -1405,7 +1425,7 @@ function Sidebar({
                 .join('')
                 .slice(0, 2)}
             </span>
-            <div className={`min-w-0 ${!expanded ? 'lg:hidden' : ''}`}>
+            <div className={`min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
               <p className="truncate text-sm font-black">{name}</p>
               <p className="text-xs font-bold capitalize text-[#19C3C8]">
                 {role} role
@@ -1416,23 +1436,28 @@ function Sidebar({
         <nav className="space-y-1.5" aria-label={`${role} navigation`}>
           {menus[role].map((group) => (
             <div key={group.title} className="mb-5 last:mb-0">
-              <p className={`mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#FFE66D] ${!expanded ? 'lg:hidden' : ''}`}>
+              <p className={`mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#FFE66D] ${collapsed ? 'lg:hidden' : ''}`}>
                 {group.title}
               </p>
               <div className="space-y-1.5">
                 {group.items.map(([label, section, Icon]) => (
                   <button
                     key={section}
-                    title={collapsed ? label : undefined}
                     aria-label={label}
                     onClick={() => {
                       onNavigate(section);
                       onClose();
                     }}
-                    className={`flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-bold transition-colors lg:px-[15px] ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
+                    className={`group/sidebar-item relative z-0 flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-bold lg:px-[15px] ${collapsed ? 'lg:w-12 lg:overflow-hidden lg:transition-[width,background-color,color,box-shadow] lg:duration-200 lg:ease-out lg:hover:z-20 lg:hover:w-[240px] lg:focus-visible:z-20 lg:focus-visible:w-[240px]' : 'transition-colors'} ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
                   >
                     <Icon aria-hidden="true" className="size-[18px] shrink-0" />
-                    <span className={!expanded ? 'lg:hidden' : ''}>
+                    <span
+                      className={
+                        collapsed
+                          ? 'lg:translate-x-2 lg:opacity-0 lg:transition-[transform,opacity] lg:duration-200 lg:ease-out lg:group-hover/sidebar-item:translate-x-0 lg:group-hover/sidebar-item:opacity-100 lg:group-focus-visible/sidebar-item:translate-x-0 lg:group-focus-visible/sidebar-item:opacity-100'
+                          : ''
+                      }
+                    >
                       {label}
                     </span>
                   </button>
@@ -1448,11 +1473,16 @@ function Sidebar({
             window.location.reload();
           }}
           aria-label="Sign out"
-          title={collapsed ? 'Sign out' : undefined}
-          className="mt-auto flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white transition hover:bg-white/20"
+          className={`group/sidebar-item relative z-0 mt-auto flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white hover:bg-white/20 lg:px-[15px] ${collapsed ? 'lg:w-12 lg:justify-start lg:overflow-hidden lg:transition-[width,background-color] lg:duration-200 lg:ease-out lg:hover:z-20 lg:hover:w-[240px] lg:focus-visible:z-20 lg:focus-visible:w-[240px]' : 'justify-center transition-colors'}`}
         >
-          <LogOut aria-hidden="true" className="size-4" />
-          <span className={!expanded ? 'lg:hidden' : ''}>
+          <LogOut aria-hidden="true" className="size-[18px] shrink-0" />
+          <span
+            className={
+              collapsed
+                ? 'lg:translate-x-2 lg:opacity-0 lg:transition-[transform,opacity] lg:duration-200 lg:ease-out lg:group-hover/sidebar-item:translate-x-0 lg:group-hover/sidebar-item:opacity-100 lg:group-focus-visible/sidebar-item:translate-x-0 lg:group-focus-visible/sidebar-item:opacity-100'
+                : ''
+            }
+          >
             Sign out
           </span>
         </button>
@@ -1493,7 +1523,7 @@ function TomorrowCard({
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#e5f2dc]">
             <span className="flex items-center gap-1.5">
               <Clock3 className="size-4" />
-              {trip.time} pickup
+              {formatClockTime(trip.time)} pickup
             </span>
             <span className="flex items-center gap-1.5">
               <MapPin className="size-4" />
@@ -1822,7 +1852,8 @@ function ChildrenDashboard({
                     {child.schoolAddress}, {child.schoolEircode}
                   </p>
                   <p className="mt-1 text-xs">
-                    {child.schoolOpensAt}–{child.schoolClosesAt}
+                    {formatClockTime(child.schoolOpensAt)}–
+                    {formatClockTime(child.schoolClosesAt)}
                   </p>
                 </div>
                 <div>
@@ -1837,11 +1868,7 @@ function ChildrenDashboard({
                   <p className="mt-1 text-xs text-muted-foreground">
                     Date of birth:{' '}
                     {child.dateOfBirth
-                      ? new Intl.DateTimeFormat('en-IE', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        }).format(new Date(`${child.dateOfBirth}T12:00:00`))
+                      ? formatTripDate(child.dateOfBirth)
                       : 'Not added'}
                   </p>
                 </div>
@@ -2459,7 +2486,8 @@ function FeesDashboard({
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {fee.serviceDate} · {fee.pickupTime} · {fee.schoolName}
+                      {formatTripDate(fee.serviceDate)} ·{' '}
+                      {formatClockTime(fee.pickupTime)} · {fee.schoolName}
                     </p>
                     <p className="mt-1 text-xs font-bold">
                       {mode !== 'parent' ? `Parent: ${fee.parentName} · ` : ''}
@@ -2525,10 +2553,7 @@ function FeesDashboard({
                       : payment.parentName}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {new Intl.DateTimeFormat('en-IE', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    }).format(new Date(payment.receivedAt))}{' '}
+                    {formatDateTime(payment.receivedAt)}{' '}
                     · received by {payment.driverName} · applied to{' '}
                     {payment.allocations}{' '}
                     {payment.allocations === 1 ? 'trip' : 'trips'}
@@ -2635,11 +2660,7 @@ function ParentDashboard({
       (existingTrip.direction !== 'school' && !homeLocked)),
   );
   const selectedDateLabel = selectedDate
-    ? new Intl.DateTimeFormat('en-IE', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-      }).format(selectedDate)
+    ? dateFormatter.format(selectedDate)
     : 'Selected day';
   const tomorrowTrip = myTrips.find((trip) => {
     const now = new Date();
@@ -2700,12 +2721,7 @@ function ParentDashboard({
               selectedDate,
             )
           : '',
-        shortDate: selectedDate
-          ? new Intl.DateTimeFormat('en-IE', {
-              day: 'numeric',
-              month: 'short',
-            }).format(selectedDate)
-          : '',
+        shortDate: selectedDate ? dateFormatter.format(selectedDate) : '',
         time: pickupTime,
         returnTime:
           direction === 'both' || direction === 'home' ? returnTime : undefined,
@@ -2793,7 +2809,8 @@ function ParentDashboard({
               <div className="mt-4 flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-2xl font-bold">
-                    {existingTrip.shortDate} · {existingTrip.time}
+                    {formatTripDate(existingTrip.serviceDate)} ·{' '}
+                    {formatClockTime(existingTrip.time)}
                   </h2>
                   <p className="mt-1 text-muted-foreground">
                     {existingTrip.children.join(' & ')} · {existingTrip.school}
@@ -3248,7 +3265,7 @@ function DriverDashboard({
                           </p>
                           <p className="flex items-center gap-1.5 font-bold">
                             <Clock3 className="size-3.5 shrink-0 text-[#FF6B2C]" />
-                            Pickup at {pickupTime}
+                            Pickup at {formatClockTime(pickupTime)}
                           </p>
                           <p className="text-wrap-safe flex items-start gap-1.5 sm:col-span-2">
                             <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#19C3C8]" />
@@ -3261,11 +3278,7 @@ function DriverDashboard({
                           <p className="mt-2 rounded-lg bg-[#f0edff] px-2.5 py-2 text-xs font-bold leading-5 text-[#5a43b5]">
                             Trip transferred to {transferTo} by {transferBy}
                             {transferAt
-                              ? ` · ${new Intl.DateTimeFormat('en-IE', {
-                                  dateStyle: 'medium',
-                                  timeStyle: 'short',
-                                  timeZone: 'Europe/Dublin',
-                                }).format(new Date(transferAt))}`
+                              ? ` · ${formatDateTime(transferAt)}`
                               : ''}
                           </p>
                         )}
@@ -3555,7 +3568,7 @@ function AdminSchoolsPage({
                   </dt>
                   <dd className="mt-1 font-black">
                     {school.opensAt && school.closesAt
-                      ? `${school.opensAt}–${school.closesAt}`
+                      ? `${formatClockTime(school.opensAt)}–${formatClockTime(school.closesAt)}`
                       : 'Not set'}
                   </dd>
                 </div>
@@ -3875,7 +3888,8 @@ function AdminDashboard({
                 >
                   <td className="py-3 pr-4">
                     <p className="font-black">
-                      {trip.shortDate} · {trip.time}
+                      {formatTripDate(trip.serviceDate)} ·{' '}
+                      {formatClockTime(trip.time)}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {trip.school}
@@ -3915,7 +3929,8 @@ function AdminTripCard({ trip }: { trip: Trip }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-wrap-safe text-sm font-black">
-            {trip.shortDate} · {trip.time}
+            {formatTripDate(trip.serviceDate)} ·{' '}
+            {formatClockTime(trip.time)}
           </p>
           <p className="text-wrap-safe mt-1 text-xs text-muted-foreground">
             {trip.school}
@@ -4104,11 +4119,7 @@ function NotificationPanel({
                     {item.body}
                   </p>
                   <p className="mt-2 flex items-center gap-1 text-sm font-bold text-primary">
-                    {new Intl.DateTimeFormat('en-IE', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                      timeZone: 'Europe/Dublin',
-                    }).format(new Date(item.created_at))}
+                    {formatDateTime(item.created_at)}
                   </p>
                   <span className="mt-2 inline-flex items-center gap-1 text-xs font-extrabold text-[#087f84]">
                     Open details{' '}
@@ -4329,11 +4340,7 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
         <p className="mt-2 text-xs font-bold leading-5 text-[#6C4BD3]">
           Trip transferred to {transferTo} by {transferBy}
           {transferAt
-            ? ` · ${new Intl.DateTimeFormat('en-IE', {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-                timeZone: 'Europe/Dublin',
-              }).format(new Date(transferAt))}`
+            ? ` · ${formatDateTime(transferAt)}`
             : ''}
         </p>
       )}
@@ -4346,7 +4353,8 @@ function TripMini({ trip }: { trip: Trip }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-black">
-            {trip.shortDate} · {trip.time}
+            {formatTripDate(trip.serviceDate)} ·{' '}
+            {formatClockTime(trip.time)}
           </p>
           <p className="text-wrap-safe mt-1 text-xs text-muted-foreground">
             {trip.school}
