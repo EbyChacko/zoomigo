@@ -333,24 +333,6 @@ article.rounded-2xl.border {
   height: 0;
 }
 
-.scroll-cue {
-  bottom: max(44px, calc(env(safe-area-inset-bottom) + 32px));
-}
-
-.scroll-cue-icon {
-  animation: scroll-cue-bob 1.5s ease-in-out infinite;
-}
-
-@keyframes scroll-cue-bob {
-  0%,
-  100% {
-    transform: translateY(-1px);
-  }
-  50% {
-    transform: translateY(3px);
-  }
-}
-
 .glass-sidebar {
   background: rgb(32 42 68 / 88%) !important;
   backdrop-filter: blur(24px) saturate(135%);
@@ -487,9 +469,5 @@ table tbody tr:hover {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-  }
-
-  .scroll-cue-icon {
-    animation: none !important;
   }
 }

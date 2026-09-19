@@ -12,7 +12,6 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
-  ChevronsDown,
   CircleEuro,
   Clock3,
   GraduationCap,
@@ -116,6 +115,7 @@ type FeeRecord = {
 type PaymentRecord = {
   id: number;
   feeId: number;
+  parentId: number;
   amount: number;
   receivedAt: number;
   note?: string | null;
@@ -615,7 +615,6 @@ export default function HomePage() {
             />
           )}
         </section>
-        <ScrollCue />
       </div>
       {notificationsOpen && (
         <NotificationPanel
@@ -1126,36 +1125,6 @@ function Header({
     </header>
   );
 }
-
-function ScrollCue() {
-  const scrollContent = () => {
-    const content = document.getElementById('dashboard-content');
-    if (!content) return;
-    const reduceMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
-    content.scrollBy({
-      top: Math.max(240, content.clientHeight * 0.7),
-      behavior: reduceMotion ? 'auto' : 'smooth',
-    });
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={scrollContent}
-      aria-label="Scroll down to see more content"
-      className="scroll-cue fixed left-1/2 z-30 flex min-h-11 -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-white/70 bg-white/45 px-3.5 py-2 text-xs font-extrabold uppercase tracking-[0.08em] text-[#202A44] shadow-[0_6px_18px_rgba(32,42,68,.12)] backdrop-blur-lg transition-colors hover:bg-white/60"
-    >
-      <span>Scroll</span>
-      <ChevronsDown
-        aria-hidden="true"
-        className="scroll-cue-icon size-4 text-primary"
-      />
-    </button>
-  );
-}
-
 
 type UtilityRailItem = {
   key: string;
@@ -1970,6 +1939,7 @@ function UnifiedFeesDashboard({
         <AdminBalanceOverview data={adminData} />
       ) : (
         <FeesDashboard
+          key={view}
           data={view === 'driver' ? driverData : parentData}
           mode={view}
           onSaved={onSaved}
@@ -2094,6 +2064,7 @@ function FeesDashboard({
   const [receiptAccountKey, setReceiptAccountKey] = useState('');
   const [receiptAmount, setReceiptAmount] = useState('');
   const [selectedDriverKey, setSelectedDriverKey] = useState('');
+  const [selectedParentKey, setSelectedParentKey] = useState('');
   const total = data.fees
     .filter(
       (fee) => fee.status !== 'void' && fee.status !== 'awaiting_approval',
@@ -2145,9 +2116,23 @@ function FeesDashboard({
   const selectedDriverId = selectedDriverKey.startsWith('driver-')
     ? Number(selectedDriverKey.replace('driver-', ''))
     : 0;
-  const displayedFees = selectedDriverId
-    ? data.fees.filter((fee) => Number(fee.driverId) === selectedDriverId)
-    : data.fees;
+  const selectedParent = byParent.find(
+    (record) => record.id === selectedParentKey,
+  );
+  const selectedParentId = selectedParentKey.startsWith('parent-')
+    ? Number(selectedParentKey.replace('parent-', ''))
+    : 0;
+  const displayedFees = data.fees.filter((fee) => {
+    const matchesDriver =
+      mode === 'driver' ||
+      !selectedDriverId ||
+      Number(fee.driverId) === selectedDriverId;
+    const matchesParent =
+      mode === 'parent' ||
+      !selectedParentId ||
+      Number(fee.parentId) === selectedParentId;
+    return matchesDriver && matchesParent;
+  });
   const receivableAccounts = Array.from(
     data.fees
       .filter(
@@ -2178,8 +2163,17 @@ function FeesDashboard({
   const paymentReceipts = Array.from(
     data.payments
       .filter(
-        (payment) =>
-          !selectedDriverId || Number(payment.driverId) === selectedDriverId,
+        (payment) => {
+          const matchesDriver =
+            mode === 'driver' ||
+            !selectedDriverId ||
+            Number(payment.driverId) === selectedDriverId;
+          const matchesParent =
+            mode === 'parent' ||
+            !selectedParentId ||
+            Number(payment.parentId) === selectedParentId;
+          return matchesDriver && matchesParent;
+        },
       )
       .reduce((receipts, payment) => {
         const key = `${payment.receivedAt}:${payment.parentName}:${payment.driverId ?? payment.driverName}`;
@@ -2348,17 +2342,30 @@ function FeesDashboard({
           />
         )}
         {(mode === 'driver' || mode === 'admin') && (
-          <RelatedBalances title="Totals by parent" records={byParent} />
+          <RelatedBalances
+            title="Totals by parent"
+            records={byParent}
+            selectedId={selectedParentKey}
+            onSelect={(record) =>
+              setSelectedParentKey((current) =>
+                current === record.id ? '' : record.id,
+              )
+            }
+          />
         )}
       </div>
-      {selectedDriver && (
+      {(selectedDriver || selectedParent) && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#6C4BD3]/30 bg-[#f0edff]/85 px-4 py-3 text-sm text-[#41358f] backdrop-blur-xl">
           <p className="font-bold">
-            Showing trips and payments for {selectedDriver.name}
+            Showing trips and payments for{' '}
+            {(selectedDriver || selectedParent)?.name}
           </p>
           <button
             type="button"
-            onClick={() => setSelectedDriverKey('')}
+            onClick={() => {
+              setSelectedDriverKey('');
+              setSelectedParentKey('');
+            }}
             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 font-black text-[#202A44]"
           >
             <X aria-hidden="true" className="size-4" /> Clear filter
@@ -2426,6 +2433,8 @@ function FeesDashboard({
           title={
             selectedDriver
               ? `Trips with ${selectedDriver.name}`
+              : selectedParent
+                ? `Trips for ${selectedParent.name}`
               : mode === 'parent'
                 ? 'My trip fees'
                 : 'Parent balances'
@@ -2496,6 +2505,8 @@ function FeesDashboard({
           title={
             selectedDriver
               ? `Payments to ${selectedDriver.name}`
+              : selectedParent
+                ? `Payments from ${selectedParent.name}`
               : 'Payment history'
           }
           subtitle="A timestamped record shared with the parent and receiving driver."
@@ -3156,29 +3167,29 @@ function DriverDashboard({
           {active.map((trip) => (
             <div
               key={trip.id}
-              className="rounded-2xl border border-[#eee4cd] bg-[#fffcf5] p-4"
+              className="overflow-hidden rounded-2xl border border-[#cfd5e2] bg-white/80 shadow-[0_8px_24px_rgba(32,42,68,.1)]"
             >
-              <div className="flex flex-col gap-3 border-b border-[#eee4cd] pb-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex flex-col gap-3 bg-[#202A44] px-4 py-3 text-white sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <strong className="text-base">
+                    <strong className="text-base text-white">
                       {trip.children.join(' & ')}
                     </strong>
                     <Status status={trip.status} />
                     <DirectionBadge direction={trip.direction} />
                   </div>
-                  <p className="mt-1 text-xs font-bold text-[#56644e]">
+                  <p className="mt-1 text-xs font-bold text-white/75">
                     Parent: {trip.parent} · {trip.children.length}{' '}
                     {trip.children.length === 1 ? 'child' : 'children'} ·{' '}
                     {euro.format(trip.total)}
                   </p>
                 </div>
-                <p className="flex shrink-0 items-center gap-1.5 text-xs font-extrabold text-[#526078]">
-                  <CalendarDays className="size-4 text-[#6C4BD3]" />
+                <p className="flex shrink-0 items-center gap-1.5 text-xs font-extrabold text-white/85">
+                  <CalendarDays className="size-4 text-[#FFE66D]" />
                   {formatTripDate(trip.serviceDate)}
                 </p>
               </div>
-              <div className="mt-3 grid gap-3 xl:grid-cols-2">
+              <div className="grid gap-3 px-4 pb-4 pt-3 xl:grid-cols-2">
                 {(['school', 'home'] as const)
                   .filter((leg) =>
                     leg === 'school' ? trip.schoolMine : trip.homeMine,

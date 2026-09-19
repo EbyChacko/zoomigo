@@ -44,7 +44,8 @@ export async function GET(request: Request) {
           ? 'py.parent_id=?'
           : 'py.received_by_driver_id=?';
     const paymentStatement = env.DB.prepare(
-      `SELECT py.id, py.fee_id AS feeId, py.trip_id AS tripId, py.amount,
+      `SELECT py.id, py.fee_id AS feeId, py.trip_id AS tripId,
+       py.parent_id AS parentId, py.amount,
        py.received_at AS receivedAt, py.note, p.full_name AS parentName,
        d.id AS driverId, d.full_name AS driverName,
        COALESCE(NULLIF(c.full_name,''),TRIM(c.first_name || ' ' || c.last_name)) AS childName,
