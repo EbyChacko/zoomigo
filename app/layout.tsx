@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     description: 'Every school day, beautifully organised.',
     images: ['/zoomigo-logo.png'],
   },
-  icons: { icon: '/zoomigo-logo.png', apple: '/zoomigo-logo.png' },
+  icons: { icon: '/favicon.svg' },
 };
 
 export default function RootLayout({

@@ -21,8 +21,7 @@ import {
   MapPin,
   Menu,
   Pencil,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelLeft,
   Plus,
   Route,
   School,
@@ -295,6 +294,7 @@ export default function HomePage() {
       ? false
       : window.localStorage.getItem('zoomigo-sidebar-collapsed') === 'true',
   );
+  const [sidebarHovered, setSidebarHovered] = useState(false);
   const [toast, setToast] = useState('');
   const [activeSection, setActiveSection] = useState(() =>
     typeof window === 'undefined'
@@ -305,6 +305,7 @@ export default function HomePage() {
 
   const setCollapsedSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
+    if (!collapsed) setSidebarHovered(false);
     window.localStorage.setItem(
       'zoomigo-sidebar-collapsed',
       String(collapsed),
@@ -518,6 +519,9 @@ export default function HomePage() {
   const displayedSection = allowedSections[role].includes(activeSection)
     ? activeSection
     : 'dashboard';
+  const sidebarExpanded = !sidebarCollapsed || sidebarHovered;
+  const utilityItems = buildUtilityRailItems(role, trips);
+  const showUtilityRail = utilityItems.length > 0;
   return (
     <main className="app-shell min-h-dvh overflow-x-clip bg-transparent text-foreground">
       <a href="#dashboard-content" className="skip-link">
@@ -525,12 +529,12 @@ export default function HomePage() {
       </a>
       <Header
         unread={unread}
-        sidebarCollapsed={sidebarCollapsed}
+        sidebarExpanded={sidebarExpanded}
         onNotifications={() => setNotificationsOpen(true)}
         onMenu={() => setMobileNav(!mobileNav)}
       />
       <div
-        className={`w-full transition-[padding-left] duration-200 xl:pr-[224px] ${sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[264px]'}`}
+        className={`w-full transition-[padding-left,padding-right] duration-200 ${showUtilityRail ? 'xl:pr-[224px]' : ''} ${sidebarExpanded ? 'lg:pl-[264px]' : 'lg:pl-[72px]'}`}
       >
         <Sidebar
           role={role}
@@ -540,9 +544,11 @@ export default function HomePage() {
           activeSection={displayedSection}
           onNavigate={navigate}
           collapsed={sidebarCollapsed}
+          expanded={sidebarExpanded}
+          onHoverChange={setSidebarHovered}
           onCollapsedChange={setCollapsedSidebar}
         />
-        <RightUtilityRail />
+        <RightUtilityRail role={role} items={utilityItems} />
         <section
           id="dashboard-content"
           className="content-viewport mx-auto min-w-0 max-w-[1050px] px-4 pb-5 pt-28 sm:px-5 lg:px-6 lg:pb-6 lg:pt-28"
@@ -611,7 +617,6 @@ export default function HomePage() {
         </section>
         <ScrollCue />
       </div>
-      <TaxiForegroundLayer />
       {notificationsOpen && (
         <NotificationPanel
           role={role}
@@ -713,7 +718,7 @@ function AuthScreen({
     );
 
   return (
-    <main className="auth-shell">
+    <main className="auth-shell auth-shell-masked">
       <div className="auth-backdrop" />
       <section className="auth-card auth-entry-card">
         <ZoomigoLogo className="mx-auto w-48 sm:w-56" />
@@ -909,7 +914,6 @@ function AuthScreen({
           )}
         </form>
       </section>
-      <TaxiForegroundLayer />
     </main>
   );
 }
@@ -954,7 +958,6 @@ function ApprovalScreen({
           Return to login
         </button>
       </section>
-      <TaxiForegroundLayer />
     </main>
   );
 }
@@ -967,7 +970,6 @@ function LoadingScreen() {
         <span className="mx-auto block size-10 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
         <p className="mt-4 font-bold">Loading your Zoomigo account…</p>
       </section>
-      <TaxiForegroundLayer />
     </main>
   );
 }
@@ -1058,12 +1060,12 @@ function AccountSettings({
 
 function Header({
   unread,
-  sidebarCollapsed,
+  sidebarExpanded,
   onNotifications,
   onMenu,
 }: {
   unread: number;
-  sidebarCollapsed: boolean;
+  sidebarExpanded: boolean;
   onNotifications: () => void;
   onMenu: () => void;
 }) {
@@ -1091,7 +1093,7 @@ function Header({
 
   return (
     <header
-      className={`floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl transition-[transform,opacity,left] duration-300 sm:left-5 sm:right-5 lg:right-5 ${sidebarCollapsed ? 'lg:left-[96px]' : 'lg:left-[284px]'} ${hidden ? 'navbar-hidden' : ''}`}
+      className={`floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl transition-[transform,opacity,left] duration-300 sm:left-5 sm:right-5 lg:right-5 ${sidebarExpanded ? 'lg:left-[284px]' : 'lg:left-[92px]'} ${hidden ? 'navbar-hidden' : ''}`}
     >
       <div className="mx-auto grid h-16 max-w-[1276px] grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-3 sm:px-4 lg:grid-cols-[minmax(0,1fr)_44px] lg:px-6">
         <button
@@ -1154,92 +1156,165 @@ function ScrollCue() {
   );
 }
 
-function TaxiForegroundLayer() {
-  return <div className="taxi-foreground-layer" aria-hidden="true" />;
+
+type UtilityRailItem = {
+  key: string;
+  title: string;
+  subtitle: string;
+  meta: string;
+  time?: string;
+};
+
+const dublinDateKey = () =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin',
+  }).format(new Date());
+
+function buildUtilityRailItems(
+  role: Role,
+  trips: Trip[],
+): UtilityRailItem[] {
+  const today = dublinDateKey();
+
+  if (role === 'driver') {
+    return trips
+      .flatMap((trip) => {
+        if (trip.serviceDate !== today) return [];
+        const items: UtilityRailItem[] = [];
+        if (trip.schoolMine && trip.schoolStatus === 'accepted') {
+          items.push({
+            key: `${trip.id}-school`,
+            title: trip.children.join(' & '),
+            subtitle: `To school · ${trip.school}`,
+            meta: `${trip.address}, ${trip.eircode}`,
+            time: trip.time,
+          });
+        }
+        if (trip.homeMine && trip.homeStatus === 'accepted') {
+          items.push({
+            key: `${trip.id}-home`,
+            title: trip.children.join(' & '),
+            subtitle: `From school · ${trip.school}`,
+            meta: `${trip.address}, ${trip.eircode}`,
+            time: trip.returnTime || trip.time,
+          });
+        }
+        return items;
+      })
+      .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
+  }
+
+  if (role === 'parent') {
+    return trips
+      .filter(
+        (trip) =>
+          Boolean(trip.serviceDate && trip.serviceDate >= today) &&
+          !['completed', 'unattended'].includes(trip.status),
+      )
+      .sort((a, b) =>
+        `${a.serviceDate ?? ''}-${a.time}`.localeCompare(
+          `${b.serviceDate ?? ''}-${b.time}`,
+        ),
+      )
+      .slice(0, 3)
+      .map((trip) => ({
+        key: String(trip.id),
+        title: trip.children.join(' & '),
+        subtitle: `${formatTripDate(trip.serviceDate)} · ${directionStyle[trip.direction].label}`,
+        meta:
+          trip.direction === 'both'
+            ? `${trip.schoolDriver || 'School driver pending'} · ${trip.homeDriver || 'Home driver pending'}`
+            : trip.driver || 'Driver pending',
+        time:
+          trip.direction === 'home'
+            ? trip.returnTime || trip.time
+            : trip.time,
+      }));
+  }
+
+  return trips
+    .filter(
+      (trip) =>
+        trip.schoolStatus === 'awaiting' || trip.homeStatus === 'awaiting',
+    )
+    .sort((a, b) =>
+      `${a.serviceDate ?? ''}-${a.time}`.localeCompare(
+        `${b.serviceDate ?? ''}-${b.time}`,
+      ),
+    )
+    .slice(0, 4)
+    .map((trip) => ({
+      key: String(trip.id),
+      title: trip.children.join(' & '),
+      subtitle: `${trip.parent} · ${formatTripDate(trip.serviceDate)}`,
+      meta: [
+        trip.schoolStatus === 'awaiting' ? 'To school pending' : '',
+        trip.homeStatus === 'awaiting' ? 'To home pending' : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      time: trip.time,
+    }));
 }
 
-function RightUtilityRail() {
-  const [now, setNow] = useState<Date | null>(null);
-  const [utilityDate, setUtilityDate] = useState<Date | undefined>();
-
-  useEffect(() => {
-    const currentDate = new Date();
-    setNow(currentDate);
-    setUtilityDate(currentDate);
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const hourAngle = now
-    ? (now.getHours() % 12) * 30 + now.getMinutes() * 0.5
-    : 0;
-  const minuteAngle = now ? now.getMinutes() * 6 + now.getSeconds() * 0.1 : 0;
-  const secondAngle = now ? now.getSeconds() * 6 : 0;
-  const timeLabel = now
-    ? new Intl.DateTimeFormat('en-IE', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      }).format(now)
-    : '--:--:--';
+function RightUtilityRail({
+  role,
+  items,
+}: {
+  role: Role;
+  items: UtilityRailItem[];
+}) {
+  if (!items.length) return null;
+  const heading =
+    role === 'driver'
+      ? "Today's children"
+      : role === 'parent'
+        ? 'Upcoming bookings'
+        : 'Needs attention';
 
   return (
     <aside
-      aria-label="Date and time"
-      className="fixed bottom-[220px] right-4 top-28 z-20 hidden w-[clamp(190px,16vw,210px)] flex-col gap-3 overflow-y-auto pb-2 xl:flex"
+      aria-label={heading}
+      className="fixed bottom-8 right-4 top-28 z-20 hidden w-[clamp(190px,16vw,210px)] flex-col xl:flex"
     >
-      <section className="utility-glass rounded-2xl border border-white/75 p-2.5 text-center">
-        <div
-          className="analog-clock mx-auto"
-          role="img"
-          aria-label={`Current time ${timeLabel}`}
-        >
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((mark) => (
-            <span
-              key={mark}
-              className="clock-mark"
-              style={{ transform: `rotate(${mark * 30}deg)` }}
-            />
-          ))}
+      <section className="utility-glass max-h-full overflow-y-auto rounded-2xl border border-white/75 p-3">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-heading text-base font-bold text-[#202A44]">
+            {heading}
+          </h2>
           <span
-            className="clock-hand clock-hand-hour"
-            style={{ transform: `translateX(-50%) rotate(${hourAngle}deg)` }}
-          />
-          <span
-            className="clock-hand clock-hand-minute"
-            style={{ transform: `translateX(-50%) rotate(${minuteAngle}deg)` }}
-          />
-          <span
-            className="clock-hand clock-hand-second"
-            style={{ transform: `translateX(-50%) rotate(${secondAngle}deg)` }}
-          />
-          <span className="clock-centre" />
+            role="status"
+            aria-atomic="true"
+            className="grid min-w-7 place-items-center rounded-full bg-[#FFE66D] px-2 py-1 text-xs font-black text-[#202A44]"
+          >
+            {items.length}
+          </span>
         </div>
-        <p className="mt-2 font-heading text-base font-bold text-[#202A44]">
-          {timeLabel}
-        </p>
-      </section>
-
-      <section
-        aria-label="Calendar"
-        className="utility-glass rounded-2xl border border-white/75 p-2.5"
-      >
-        <Calendar
-          mode="single"
-          selected={utilityDate}
-          onSelect={setUtilityDate}
-          showOutsideDays={false}
-          className="zoomigo-calendar mx-auto bg-transparent p-0 [--cell-size:25px]"
-          classNames={{
-            root: 'mx-auto w-fit max-w-full',
-            month: 'flex w-fit flex-col gap-2',
-            month_grid: 'w-fit',
-            weekdays: 'grid grid-cols-7 text-[10px]',
-            week: 'mt-1 grid grid-cols-7',
-            today: 'calendar-today',
-            selected: 'calendar-selected',
-          }}
-        />
+        <div className="space-y-2">
+          {items.map((item) => (
+            <article
+              key={item.key}
+              className="rounded-xl border border-white/80 bg-white/70 p-3 text-[#202A44]"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 text-sm font-extrabold leading-5">
+                  {item.title}
+                </p>
+                {item.time && (
+                  <span className="shrink-0 rounded-lg bg-[#fff1bd] px-2 py-1 text-xs font-black">
+                    {item.time}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs font-bold leading-5 text-[#6C4BD3]">
+                {item.subtitle}
+              </p>
+              <p className="text-wrap-safe mt-1 text-xs leading-5 text-[#526078]">
+                {item.meta}
+              </p>
+            </article>
+          ))}
+        </div>
       </section>
     </aside>
   );
@@ -1253,6 +1328,8 @@ function Sidebar({
   activeSection,
   onNavigate,
   collapsed,
+  expanded,
+  onHoverChange,
   onCollapsedChange,
 }: {
   role: Role;
@@ -1262,6 +1339,8 @@ function Sidebar({
   activeSection: string;
   onNavigate: (section: string) => void;
   collapsed: boolean;
+  expanded: boolean;
+  onHoverChange: (hovered: boolean) => void;
   onCollapsedChange: (collapsed: boolean) => void;
 }) {
   const menus = {
@@ -1326,7 +1405,9 @@ function Sidebar({
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'lg:w-[76px] lg:px-2 lg:hover:w-[264px] lg:hover:px-4' : 'lg:w-[264px]'} glass-sidebar group/sidebar fixed inset-y-0 left-0 z-50 flex w-[min(292px,90vw)] flex-col overflow-x-hidden overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-2xl transition-[transform,width,padding] duration-200 lg:bottom-0 lg:top-0 lg:z-30 lg:h-dvh lg:translate-x-0 lg:pt-16`}
+        onMouseEnter={() => collapsed && onHoverChange(true)}
+        onMouseLeave={() => onHoverChange(false)}
+        className={`${open ? 'translate-x-0' : '-translate-x-full'} ${expanded ? 'lg:w-[264px]' : 'lg:w-[72px]'} glass-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(292px,90vw)] flex-col overflow-x-hidden overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-2xl transition-[transform,width] duration-200 lg:bottom-0 lg:top-0 lg:z-50 lg:h-dvh lg:translate-x-0 lg:px-3 lg:pt-16`}
       >
         <button
           type="button"
@@ -1342,16 +1423,12 @@ function Sidebar({
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-pressed={collapsed}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={`absolute top-3 hidden size-11 place-items-center rounded-xl border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 lg:grid ${collapsed ? 'left-4 group-hover/sidebar:left-auto group-hover/sidebar:right-3' : 'right-3'}`}
+          className="absolute right-3 top-3 hidden size-9 place-items-center rounded-lg border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 lg:grid"
         >
-          {collapsed ? (
-            <PanelLeftOpen aria-hidden="true" className="size-5" />
-          ) : (
-            <PanelLeftClose aria-hidden="true" className="size-5" />
-          )}
+          <PanelLeft aria-hidden="true" className="size-[18px]" />
         </button>
-        <div className={`mb-6 rounded-2xl border border-white/20 bg-white/10 p-3 text-white shadow-sm backdrop-blur-xl ${collapsed ? 'lg:p-2 lg:group-hover/sidebar:p-3' : ''}`}>
-          <div className={`flex items-center gap-3 ${collapsed ? 'lg:justify-center lg:group-hover/sidebar:justify-start' : ''}`}>
+        <div className={`mb-6 rounded-2xl border border-white/20 bg-white/10 p-3 text-white shadow-sm backdrop-blur-xl ${!expanded ? 'lg:p-1.5' : ''}`}>
+          <div className={`flex items-center gap-3 ${!expanded ? 'lg:justify-center' : ''}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#FFE66D] text-sm font-black text-[#202A44]">
               {name
                 .split(' ')
@@ -1359,7 +1436,7 @@ function Sidebar({
                 .join('')
                 .slice(0, 2)}
             </span>
-            <div className={`min-w-0 ${collapsed ? 'lg:hidden lg:group-hover/sidebar:block' : ''}`}>
+            <div className={`min-w-0 ${!expanded ? 'lg:hidden' : ''}`}>
               <p className="truncate text-sm font-black">{name}</p>
               <p className="text-xs font-bold capitalize text-[#19C3C8]">
                 {role} role
@@ -1370,7 +1447,7 @@ function Sidebar({
         <nav className="space-y-1.5" aria-label={`${role} navigation`}>
           {menus[role].map((group) => (
             <div key={group.title} className="mb-5 last:mb-0">
-              <p className={`mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#FFE66D] ${collapsed ? 'lg:hidden lg:group-hover/sidebar:block' : ''}`}>
+              <p className={`mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#FFE66D] ${!expanded ? 'lg:hidden' : ''}`}>
                 {group.title}
               </p>
               <div className="space-y-1.5">
@@ -1383,10 +1460,10 @@ function Sidebar({
                       onNavigate(section);
                       onClose();
                     }}
-                    className={`flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-bold transition ${collapsed ? 'lg:justify-center lg:group-hover/sidebar:justify-start' : ''} ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
+                    className={`flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-bold transition-colors lg:px-[15px] ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
                   >
                     <Icon aria-hidden="true" className="size-[18px] shrink-0" />
-                    <span className={collapsed ? 'lg:hidden lg:group-hover/sidebar:inline' : ''}>
+                    <span className={!expanded ? 'lg:hidden' : ''}>
                       {label}
                     </span>
                   </button>
@@ -1406,7 +1483,7 @@ function Sidebar({
           className="mt-auto flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white transition hover:bg-white/20"
         >
           <LogOut aria-hidden="true" className="size-4" />
-          <span className={collapsed ? 'lg:hidden lg:group-hover/sidebar:inline' : ''}>
+          <span className={!expanded ? 'lg:hidden' : ''}>
             Sign out
           </span>
         </button>
@@ -1418,10 +1495,13 @@ function Sidebar({
 function TomorrowCard({
   accountRole,
   trip,
+  passengerCount,
 }: {
   accountRole: Role;
   trip: Trip;
+  passengerCount?: number;
 }) {
+  const passengers = passengerCount ?? trip.children.length;
   return (
     <section className="tomorrow-card relative mb-5 overflow-hidden rounded-2xl border border-white/25 bg-[#202A44]/85 p-4 text-white shadow-[0_12px_32px_rgba(32,42,68,.2)] backdrop-blur-xl sm:p-5">
       <Image
@@ -1438,7 +1518,7 @@ function TomorrowCard({
           </div>
           <h2 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
             {accountRole === 'driver'
-              ? `${trip.children.length} passengers ready for your morning route.`
+              ? `${passengers} ${passengers === 1 ? 'passenger' : 'passengers'} ready for your morning route.`
               : 'Two happy passengers, one easy morning.'}
           </h2>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#e5f2dc]">
@@ -3012,7 +3092,14 @@ function DriverDashboard({
   const tomorrowKey = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Dublin',
   }).format(tomorrow);
-  const tomorrowTrip = active.find((trip) => trip.serviceDate === tomorrowKey);
+  const tomorrowTrips = active.filter(
+    (trip) => trip.serviceDate === tomorrowKey,
+  );
+  const tomorrowTrip = tomorrowTrips[0];
+  const tomorrowPassengerCount = tomorrowTrips.reduce(
+    (count, trip) => count + trip.children.length,
+    0,
+  );
   const completedLegs = driverTrips.reduce(
     (count, trip) =>
       count +
@@ -3033,7 +3120,11 @@ function DriverDashboard({
         }
       />
       {tomorrowTrip && (
-        <TomorrowCard accountRole="driver" trip={tomorrowTrip} />
+        <TomorrowCard
+          accountRole="driver"
+          trip={tomorrowTrip}
+          passengerCount={tomorrowPassengerCount}
+        />
       )}
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Stat

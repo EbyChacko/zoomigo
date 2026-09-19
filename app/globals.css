@@ -196,6 +196,22 @@
     @apply relative grid min-h-dvh place-items-center overflow-x-hidden overflow-y-auto p-4 sm:p-8;
   }
 
+  .auth-shell-masked {
+    padding-bottom: 5rem;
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 calc(100% - 64px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 calc(100% - 64px),
+      transparent 100%
+    );
+  }
+
   .auth-backdrop {
     @apply fixed inset-0 -z-10;
     background: transparent;
@@ -289,7 +305,6 @@ article.rounded-2xl.border {
   border-color: rgb(255 255 255 / 80%) !important;
 }
 
-.app-shell,
 #dashboard-content {
   background: transparent !important;
 }
@@ -297,6 +312,10 @@ article.rounded-2xl.border {
 .app-shell {
   height: 100dvh;
   overflow: hidden;
+  background-image: url('/zoomigo-content-background.png') !important;
+  background-position: center bottom !important;
+  background-repeat: no-repeat !important;
+  background-size: cover !important;
 }
 
 .content-viewport {
@@ -312,17 +331,6 @@ article.rounded-2xl.border {
   display: none;
   width: 0;
   height: 0;
-}
-
-.taxi-foreground-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 35;
-  pointer-events: none;
-  background-image: url('/zoomigo-taxi-foreground.png');
-  background-position: center bottom;
-  background-repeat: no-repeat;
-  background-size: cover;
 }
 
 .scroll-cue {
@@ -351,65 +359,6 @@ article.rounded-2xl.border {
 .utility-glass {
   background: rgb(255 255 255 / 52%) !important;
   backdrop-filter: blur(18px) saturate(130%);
-}
-
-.analog-clock {
-  --clock-size: clamp(92px, 7vw, 104px);
-  position: relative;
-  width: var(--clock-size);
-  aspect-ratio: 1;
-  border: 4px solid rgb(255 255 255 / 74%);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 38%);
-}
-
-.clock-mark {
-  position: absolute;
-  inset: 6px 50% 50%;
-  width: 2px;
-  height: 7px;
-  border-radius: 999px;
-  background: #202a44;
-  transform-origin: 50% calc((var(--clock-size) / 2) - 8px);
-}
-
-.clock-hand {
-  position: absolute;
-  bottom: 50%;
-  left: 50%;
-  z-index: 2;
-  width: 4px;
-  border-radius: 999px 999px 2px 2px;
-  background: #202a44;
-  transform-origin: 50% 100%;
-}
-
-.clock-hand-hour {
-  height: calc(var(--clock-size) * 0.27);
-}
-
-.clock-hand-minute {
-  height: calc(var(--clock-size) * 0.36);
-  width: 3px;
-}
-
-.clock-hand-second {
-  height: calc(var(--clock-size) * 0.39);
-  width: 2px;
-  background: #ff6b2c;
-}
-
-.clock-centre {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 3;
-  width: 11px;
-  height: 11px;
-  border: 3px solid white;
-  border-radius: 999px;
-  background: #6c4bd3;
-  transform: translate(-50%, -50%);
 }
 
 .booking-dot button::after {
@@ -513,8 +462,8 @@ table tbody tr:hover {
     background-position: right bottom;
   }
 
-  .taxi-foreground-layer {
-    background-position: right bottom;
+  .app-shell {
+    background-position: center bottom !important;
   }
 
   .rdp-month_caption {
