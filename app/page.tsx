@@ -611,6 +611,7 @@ export default function HomePage() {
         </section>
         <ScrollCue />
       </div>
+      <TaxiForegroundLayer />
       {notificationsOpen && (
         <NotificationPanel
           role={role}
@@ -908,6 +909,7 @@ function AuthScreen({
           )}
         </form>
       </section>
+      <TaxiForegroundLayer />
     </main>
   );
 }
@@ -952,6 +954,7 @@ function ApprovalScreen({
           Return to login
         </button>
       </section>
+      <TaxiForegroundLayer />
     </main>
   );
 }
@@ -964,6 +967,7 @@ function LoadingScreen() {
         <span className="mx-auto block size-10 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
         <p className="mt-4 font-bold">Loading your Zoomigo account…</p>
       </section>
+      <TaxiForegroundLayer />
     </main>
   );
 }
@@ -1148,6 +1152,10 @@ function ScrollCue() {
       />
     </button>
   );
+}
+
+function TaxiForegroundLayer() {
+  return <div className="taxi-foreground-layer" aria-hidden="true" />;
 }
 
 function RightUtilityRail() {

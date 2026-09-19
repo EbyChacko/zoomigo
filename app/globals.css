@@ -300,23 +300,29 @@ article.rounded-2xl.border {
 }
 
 .content-viewport {
-  height: calc(100dvh - 200px);
+  height: 100dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   padding-bottom: 5rem;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    #000 calc(100% - 52px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    #000 0%,
-    #000 calc(100% - 52px),
-    transparent 100%
-  );
+}
+
+.content-viewport::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.taxi-foreground-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  background-image: url('/zoomigo-taxi-foreground.png');
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  background-size: cover;
 }
 
 .scroll-cue {
@@ -504,6 +510,10 @@ table tbody tr:hover {
 
 @media (max-width: 640px) {
   body::before {
+    background-position: right bottom;
+  }
+
+  .taxi-foreground-layer {
     background-position: right bottom;
   }
 
