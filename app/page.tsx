@@ -551,7 +551,7 @@ export default function HomePage() {
         <RightUtilityRail role={role} items={utilityItems} />
         <section
           id="dashboard-content"
-          className="content-viewport mx-auto min-w-0 max-w-[1050px] px-4 pb-5 pt-28 sm:px-5 lg:px-6 lg:pb-6 lg:pt-28"
+          className="content-viewport min-w-0 w-full max-w-full px-4 pb-5 pt-28 sm:px-5 lg:px-6 lg:pb-6 lg:pt-28"
         >
           {displayedSection === 'account' ? (
             <AccountSettings
