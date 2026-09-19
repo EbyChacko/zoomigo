@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
+import { expireUnattendedTrips } from '@/lib/trip-lifecycle';
 
 const feeSelect = `SELECT f.id, f.trip_id AS tripId, f.trip_leg_id AS tripLegId,
 f.parent_id AS parentId, f.child_id AS childId, f.driver_id AS driverId,
@@ -19,6 +20,7 @@ JOIN trip_legs tl ON tl.id=f.trip_leg_id`;
 export async function GET(request: Request) {
   try {
     const actor = await requireAppUser();
+    await expireUnattendedTrips();
     const view = new URL(request.url).searchParams.get('view');
     let predicate = '1=1';
     let bindings: number[] = [];
@@ -44,7 +46,7 @@ export async function GET(request: Request) {
     const paymentStatement = env.DB.prepare(
       `SELECT py.id, py.fee_id AS feeId, py.trip_id AS tripId, py.amount,
        py.received_at AS receivedAt, py.note, p.full_name AS parentName,
-       d.full_name AS driverName,
+       d.id AS driverId, d.full_name AS driverName,
        COALESCE(NULLIF(c.full_name,''),TRIM(c.first_name || ' ' || c.last_name)) AS childName,
        f.service_date AS serviceDate, f.direction
        FROM payments py JOIN users p ON p.id=py.parent_id

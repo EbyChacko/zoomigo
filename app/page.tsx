@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRightLeft,
   Bell,
+  CalendarPlus,
   CalendarDays,
   CarFront,
   Check,
@@ -14,19 +15,20 @@ import {
   ChevronsDown,
   CircleEuro,
   Clock3,
-  CreditCard,
-  Home,
+  GraduationCap,
+  LayoutDashboard,
   LogOut,
   MapPin,
   Menu,
   Pencil,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Route,
   School,
   Search,
   Settings,
   ShieldCheck,
-  UserRoundPlus,
   Users,
   WalletCards,
   X,
@@ -39,6 +41,7 @@ type TripStatus =
   | 'accepted'
   | 'transferred'
   | 'declined'
+  | 'unattended'
   | 'completed';
 type Direction = 'school' | 'home' | 'both';
 type Session = {
@@ -79,6 +82,7 @@ type ChildProfile = {
   fullName: string;
   nickname?: string | null;
   gender?: 'male' | 'female' | null;
+  dateOfBirth?: string | null;
   age?: number | null;
   className?: string | null;
   schoolName: string;
@@ -118,6 +122,7 @@ type PaymentRecord = {
   note?: string | null;
   parentName: string;
   driverName: string;
+  driverId?: number | null;
   childName: string;
   serviceDate: string;
   direction: 'school' | 'home';
@@ -219,6 +224,10 @@ const statusStyle: Record<TripStatus, { label: string; className: string }> = {
   },
   declined: { label: 'Unavailable', className: 'bg-[#fde4df] text-[#a43f30]' },
   completed: { label: 'Completed', className: 'bg-[#e8eee4] text-[#596653]' },
+  unattended: {
+    label: 'Unattended',
+    className: 'bg-[#fde4df] text-[#96372d]',
+  },
 };
 
 const euro = new Intl.NumberFormat('en-IE', {
@@ -238,6 +247,24 @@ const formatTripDate = (date?: string) =>
         year: 'numeric',
       }).format(new Date(`${date}T12:00:00`))
     : 'Date unavailable';
+
+const ageFromDateOfBirth = (dateOfBirth?: string | null) => {
+  if (!dateOfBirth) return null;
+  const [birthYear, birthMonth, birthDay] = dateOfBirth.split('-').map(Number);
+  const todayParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(todayParts.find((item) => item.type === type)?.value ?? 0);
+  let age = part('year') - birthYear;
+  const month = part('month');
+  const day = part('day');
+  if (month < birthMonth || (month === birthMonth && day < birthDay)) age -= 1;
+  return Number.isFinite(age) ? age : null;
+};
 
 export default function HomePage() {
   const [session, setSession] = useState<Session>({ status: 'loading' });
@@ -263,6 +290,11 @@ export default function HomePage() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [mobileNav, setMobileNav] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    typeof window === 'undefined'
+      ? false
+      : window.localStorage.getItem('zoomigo-sidebar-collapsed') === 'true',
+  );
   const [toast, setToast] = useState('');
   const [activeSection, setActiveSection] = useState(() =>
     typeof window === 'undefined'
@@ -270,6 +302,14 @@ export default function HomePage() {
       : new URLSearchParams(window.location.search).get('section') ||
         'dashboard',
   );
+
+  const setCollapsedSidebar = (collapsed: boolean) => {
+    setSidebarCollapsed(collapsed);
+    window.localStorage.setItem(
+      'zoomigo-sidebar-collapsed',
+      String(collapsed),
+    );
+  };
 
   const loadApp = useCallback(async () => {
     const profile = await fetch('/api/profile');
@@ -485,10 +525,13 @@ export default function HomePage() {
       </a>
       <Header
         unread={unread}
+        sidebarCollapsed={sidebarCollapsed}
         onNotifications={() => setNotificationsOpen(true)}
         onMenu={() => setMobileNav(!mobileNav)}
       />
-      <div className="w-full lg:pl-[264px] xl:pr-[224px]">
+      <div
+        className={`w-full transition-[padding-left] duration-200 xl:pr-[224px] ${sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[264px]'}`}
+      >
         <Sidebar
           role={role}
           name={session.fullName ?? 'Zoomigo user'}
@@ -496,6 +539,8 @@ export default function HomePage() {
           onClose={() => setMobileNav(false)}
           activeSection={displayedSection}
           onNavigate={navigate}
+          collapsed={sidebarCollapsed}
+          onCollapsedChange={setCollapsedSidebar}
         />
         <RightUtilityRail />
         <section
@@ -1009,10 +1054,12 @@ function AccountSettings({
 
 function Header({
   unread,
+  sidebarCollapsed,
   onNotifications,
   onMenu,
 }: {
   unread: number;
+  sidebarCollapsed: boolean;
   onNotifications: () => void;
   onMenu: () => void;
 }) {
@@ -1040,7 +1087,7 @@ function Header({
 
   return (
     <header
-      className={`floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl transition-[transform,opacity] duration-300 sm:left-5 sm:right-5 lg:left-[284px] lg:right-5 ${hidden ? 'navbar-hidden' : ''}`}
+      className={`floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl transition-[transform,opacity,left] duration-300 sm:left-5 sm:right-5 lg:right-5 ${sidebarCollapsed ? 'lg:left-[96px]' : 'lg:left-[284px]'} ${hidden ? 'navbar-hidden' : ''}`}
     >
       <div className="mx-auto grid h-16 max-w-[1276px] grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-3 sm:px-4 lg:grid-cols-[minmax(0,1fr)_44px] lg:px-6">
         <button
@@ -1197,6 +1244,8 @@ function Sidebar({
   onClose,
   activeSection,
   onNavigate,
+  collapsed,
+  onCollapsedChange,
 }: {
   role: Role;
   name: string;
@@ -1204,15 +1253,17 @@ function Sidebar({
   onClose: () => void;
   activeSection: string;
   onNavigate: (section: string) => void;
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
 }) {
   const menus = {
     parent: [
       {
         title: 'Parent role',
         items: [
-          ['Booking', 'parent-booking', Home],
-          ['Kids details', 'parent-children', UserRoundPlus],
-          ['Fees & payments', 'parent-payments', CreditCard],
+          ['Booking', 'parent-booking', CalendarPlus],
+          ['Kids details', 'parent-children', GraduationCap],
+          ['Fees & payments', 'parent-payments', WalletCards],
           ['Personal account', 'account', Settings],
         ],
       },
@@ -1225,8 +1276,8 @@ function Sidebar({
       {
         title: 'Parent role',
         items: [
-          ['Booking', 'parent-booking', Home],
-          ['Kids details', 'parent-children', UserRoundPlus],
+          ['Booking', 'parent-booking', CalendarPlus],
+          ['Kids details', 'parent-children', GraduationCap],
         ],
       },
       {
@@ -1239,7 +1290,7 @@ function Sidebar({
       {
         title: 'Admin role',
         items: [
-          ['Dashboard', 'admin-dashboard', Home],
+          ['Dashboard', 'admin-dashboard', LayoutDashboard],
           ['Schools & fares', 'admin-schools', School],
           ['Driver & parent accounts', 'admin-accounts', Users],
           ['Fees & payments', 'fees-payments', WalletCards],
@@ -1252,8 +1303,8 @@ function Sidebar({
       {
         title: 'Parent role',
         items: [
-          ['Booking', 'parent-booking', Home],
-          ['Kids details', 'parent-children', UserRoundPlus],
+          ['Booking', 'parent-booking', CalendarPlus],
+          ['Kids details', 'parent-children', GraduationCap],
         ],
       },
       { title: 'Account', items: [['Personal account', 'account', Settings]] },
@@ -1267,17 +1318,32 @@ function Sidebar({
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} glass-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(292px,90vw)] flex-col overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-2xl transition-transform lg:bottom-0 lg:top-0 lg:z-30 lg:h-dvh lg:w-[264px] lg:translate-x-0 lg:pt-7`}
+        className={`${open ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'lg:w-[76px] lg:px-2 lg:hover:w-[264px] lg:hover:px-4' : 'lg:w-[264px]'} glass-sidebar group/sidebar fixed inset-y-0 left-0 z-50 flex w-[min(292px,90vw)] flex-col overflow-x-hidden overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-2xl transition-[transform,width,padding] duration-200 lg:bottom-0 lg:top-0 lg:z-30 lg:h-dvh lg:translate-x-0 lg:pt-16`}
       >
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close menu"
-          className="absolute right-4 top-4 grid size-9 place-items-center rounded-xl bg-white lg:hidden"
+          className="absolute right-3 top-3 z-10 grid size-11 place-items-center rounded-xl border border-white/70 bg-white text-[#202A44] shadow-md lg:hidden"
         >
-          <X className="size-4" />
+          <X aria-hidden="true" className="size-5" />
         </button>
-        <div className="mb-6 rounded-2xl border border-white/20 bg-white/10 p-3 text-white shadow-sm backdrop-blur-xl">
-          <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => onCollapsedChange(!collapsed)}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-pressed={collapsed}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className={`absolute top-3 hidden size-11 place-items-center rounded-xl border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 lg:grid ${collapsed ? 'left-4 group-hover/sidebar:left-auto group-hover/sidebar:right-3' : 'right-3'}`}
+        >
+          {collapsed ? (
+            <PanelLeftOpen aria-hidden="true" className="size-5" />
+          ) : (
+            <PanelLeftClose aria-hidden="true" className="size-5" />
+          )}
+        </button>
+        <div className={`mb-6 rounded-2xl border border-white/20 bg-white/10 p-3 text-white shadow-sm backdrop-blur-xl ${collapsed ? 'lg:p-2 lg:group-hover/sidebar:p-3' : ''}`}>
+          <div className={`flex items-center gap-3 ${collapsed ? 'lg:justify-center lg:group-hover/sidebar:justify-start' : ''}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#FFE66D] text-sm font-black text-[#202A44]">
               {name
                 .split(' ')
@@ -1285,7 +1351,7 @@ function Sidebar({
                 .join('')
                 .slice(0, 2)}
             </span>
-            <div className="min-w-0">
+            <div className={`min-w-0 ${collapsed ? 'lg:hidden lg:group-hover/sidebar:block' : ''}`}>
               <p className="truncate text-sm font-black">{name}</p>
               <p className="text-xs font-bold capitalize text-[#19C3C8]">
                 {role} role
@@ -1296,21 +1362,25 @@ function Sidebar({
         <nav className="space-y-1.5" aria-label={`${role} navigation`}>
           {menus[role].map((group) => (
             <div key={group.title} className="mb-5 last:mb-0">
-              <p className="mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#FFE66D]">
+              <p className={`mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#FFE66D] ${collapsed ? 'lg:hidden lg:group-hover/sidebar:block' : ''}`}>
                 {group.title}
               </p>
               <div className="space-y-1.5">
                 {group.items.map(([label, section, Icon]) => (
                   <button
                     key={section}
+                    title={collapsed ? label : undefined}
+                    aria-label={label}
                     onClick={() => {
                       onNavigate(section);
                       onClose();
                     }}
-                    className={`flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-bold transition ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
+                    className={`flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-bold transition ${collapsed ? 'lg:justify-center lg:group-hover/sidebar:justify-start' : ''} ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
                   >
-                    <Icon className="size-[18px] shrink-0" />
-                    {label}
+                    <Icon aria-hidden="true" className="size-[18px] shrink-0" />
+                    <span className={collapsed ? 'lg:hidden lg:group-hover/sidebar:inline' : ''}>
+                      {label}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -1323,9 +1393,14 @@ function Sidebar({
             await fetch('/api/auth/logout', { method: 'POST' });
             window.location.reload();
           }}
+          aria-label="Sign out"
+          title={collapsed ? 'Sign out' : undefined}
           className="mt-auto flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white transition hover:bg-white/20"
         >
-          <LogOut className="size-4" /> Sign out
+          <LogOut aria-hidden="true" className="size-4" />
+          <span className={collapsed ? 'lg:hidden lg:group-hover/sidebar:inline' : ''}>
+            Sign out
+          </span>
         </button>
       </aside>
     </>
@@ -1538,15 +1613,14 @@ function ChildrenDashboard({
                 <option value="female">Female</option>
               </select>
             </Field>
-            <Field label="Age *">
+            <Field label="Date of birth *">
               <input
-                name="age"
+                name="dateOfBirth"
                 required
-                type="number"
-                min="2"
-                max="19"
+                type="date"
+                max={new Date().toISOString().slice(0, 10)}
                 className="form-control"
-                defaultValue={editingChild?.age ?? ''}
+                defaultValue={editingChild?.dateOfBirth ?? ''}
               />
             </Field>
             <Field label="Class *">
@@ -1675,7 +1749,9 @@ function ChildrenDashboard({
                     {child.className}
                   </p>
                   <p className="mt-1 text-xs font-bold capitalize text-[#FFE66D]">
-                    {child.gender} · {child.age} years
+                    {child.gender} ·{' '}
+                    {ageFromDateOfBirth(child.dateOfBirth) ?? child.age ?? '—'}{' '}
+                    years
                   </p>
                 </div>
               </div>
@@ -1700,6 +1776,16 @@ function ChildrenDashboard({
                   <p className="text-muted-foreground">{child.homeEircode}</p>
                   <p className="mt-3 text-xs font-bold text-[#6C4BD3]">
                     Student ID ZM-{String(child.id).padStart(5, '0')}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Date of birth:{' '}
+                    {child.dateOfBirth
+                      ? new Intl.DateTimeFormat('en-IE', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        }).format(new Date(`${child.dateOfBirth}T12:00:00`))
+                      : 'Not added'}
                   </p>
                 </div>
               </div>
@@ -1919,6 +2005,7 @@ function FeesDashboard({
 }) {
   const [receiptAccountKey, setReceiptAccountKey] = useState('');
   const [receiptAmount, setReceiptAmount] = useState('');
+  const [selectedDriverKey, setSelectedDriverKey] = useState('');
   const total = data.fees
     .filter(
       (fee) => fee.status !== 'void' && fee.status !== 'awaiting_approval',
@@ -1964,6 +2051,15 @@ function FeesDashboard({
     (fee) => `parent-${fee.parentId}`,
     (fee) => fee.parentName,
   );
+  const selectedDriver = byDriver.find(
+    (record) => record.id === selectedDriverKey,
+  );
+  const selectedDriverId = selectedDriverKey.startsWith('driver-')
+    ? Number(selectedDriverKey.replace('driver-', ''))
+    : 0;
+  const displayedFees = selectedDriverId
+    ? data.fees.filter((fee) => Number(fee.driverId) === selectedDriverId)
+    : data.fees;
   const receivableAccounts = Array.from(
     data.fees
       .filter(
@@ -1993,13 +2089,18 @@ function FeesDashboard({
     receivableAccounts[0];
   const paymentReceipts = Array.from(
     data.payments
+      .filter(
+        (payment) =>
+          !selectedDriverId || Number(payment.driverId) === selectedDriverId,
+      )
       .reduce((receipts, payment) => {
-        const key = `${payment.receivedAt}:${payment.parentName}:${payment.driverName}`;
+        const key = `${payment.receivedAt}:${payment.parentName}:${payment.driverId ?? payment.driverName}`;
         const current = receipts.get(key) ?? {
           key,
           receivedAt: payment.receivedAt,
           parentName: payment.parentName,
           driverName: payment.driverName,
+          driverId: payment.driverId,
           amount: 0,
           allocations: 0,
         };
@@ -2007,7 +2108,7 @@ function FeesDashboard({
         current.allocations += 1;
         receipts.set(key, current);
         return receipts;
-      }, new Map<string, { key: string; receivedAt: number; parentName: string; driverName: string; amount: number; allocations: number }>())
+      }, new Map<string, { key: string; receivedAt: number; parentName: string; driverName: string; driverId?: number | null; amount: number; allocations: number }>())
       .values(),
   ).sort((first, second) => second.receivedAt - first.receivedAt);
 
@@ -2015,10 +2116,14 @@ function FeesDashboard({
     title,
     records,
     dueOnly = false,
+    selectedId,
+    onSelect,
   }: {
     title: string;
     records: RelatedFeeTotal[];
     dueOnly?: boolean;
+    selectedId?: string;
+    onSelect?: (record: RelatedFeeTotal) => void;
   }) => (
     <Card>
       <CardHeading
@@ -2029,9 +2134,13 @@ function FeesDashboard({
       <div className="mt-3 space-y-2">
         {records.length ? (
           records.map((record) => (
-            <div
+            <button
+              type="button"
               key={record.id}
-              className={`grid gap-2 rounded-2xl border border-[#e8dfc9] bg-white/65 p-3 sm:items-center sm:gap-5 ${dueOnly ? 'sm:grid-cols-[minmax(0,1fr)_auto]' : 'sm:grid-cols-[minmax(0,1fr)_repeat(3,auto)]'}`}
+              disabled={!onSelect}
+              aria-pressed={onSelect ? selectedId === record.id : undefined}
+              onClick={() => onSelect?.(record)}
+              className={`grid min-h-14 w-full gap-2 rounded-2xl border p-3 text-left transition-colors sm:items-center sm:gap-5 ${selectedId === record.id ? 'border-[#6C4BD3] bg-[#f0edff] ring-2 ring-[#6C4BD3]/20' : 'border-[#e8dfc9] bg-white/65'} ${onSelect ? 'hover:border-[#6C4BD3]/60 hover:bg-white/90' : 'cursor-default'} ${dueOnly ? 'sm:grid-cols-[minmax(0,1fr)_auto_auto]' : 'sm:grid-cols-[minmax(0,1fr)_repeat(3,auto)]'}`}
             >
               <div className="min-w-0">
                 <p className="truncate text-sm font-black">{record.name}</p>
@@ -2059,7 +2168,13 @@ function FeesDashboard({
                   {euro.format(record.due)}
                 </strong>
               </p>
-            </div>
+              {onSelect && (
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 text-[#6C4BD3]"
+                />
+              )}
+            </button>
           ))
         ) : (
           <p className="py-5 text-center text-sm text-muted-foreground">
@@ -2136,12 +2251,32 @@ function FeesDashboard({
             title="Totals by driver"
             records={byDriver}
             dueOnly
+            selectedId={selectedDriverKey}
+            onSelect={(record) =>
+              setSelectedDriverKey((current) =>
+                current === record.id ? '' : record.id,
+              )
+            }
           />
         )}
         {(mode === 'driver' || mode === 'admin') && (
           <RelatedBalances title="Totals by parent" records={byParent} />
         )}
       </div>
+      {selectedDriver && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#6C4BD3]/30 bg-[#f0edff]/85 px-4 py-3 text-sm text-[#41358f] backdrop-blur-xl">
+          <p className="font-bold">
+            Showing trips and payments for {selectedDriver.name}
+          </p>
+          <button
+            type="button"
+            onClick={() => setSelectedDriverKey('')}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 font-black text-[#202A44]"
+          >
+            <X aria-hidden="true" className="size-4" /> Clear filter
+          </button>
+        </div>
+      )}
       {mode !== 'parent' && (
         <Card className="mb-5">
           <CardHeading
@@ -2200,13 +2335,19 @@ function FeesDashboard({
       )}
       <Card>
         <CardHeading
-          title={mode === 'parent' ? 'My trip fees' : 'Parent balances'}
+          title={
+            selectedDriver
+              ? `Trips with ${selectedDriver.name}`
+              : mode === 'parent'
+                ? 'My trip fees'
+                : 'Parent balances'
+          }
           subtitle="One fee is created for each driver-approved trip direction."
-          badge={`${data.fees.length} records`}
+          badge={`${displayedFees.length} records`}
         />
         <div className="mt-4 space-y-3">
-          {data.fees.length ? (
-            data.fees.map((fee) => (
+          {displayedFees.length ? (
+            displayedFees.map((fee) => (
               <div
                 key={fee.id}
                 className="rounded-2xl border border-[#e8dfc9] bg-white/70 p-3"
@@ -2264,7 +2405,11 @@ function FeesDashboard({
       </Card>
       <Card className="mt-5">
         <CardHeading
-          title="Payment history"
+          title={
+            selectedDriver
+              ? `Payments to ${selectedDriver.name}`
+              : 'Payment history'
+          }
           subtitle="A timestamped record shared with the parent and receiving driver."
         />
         <div className="mt-4 divide-y divide-border">
@@ -2352,7 +2497,10 @@ function ParentDashboard({
       const date = new Date(year, month - 1, day);
       if (trip.status === 'accepted' || trip.status === 'completed') {
         dates.confirmed.push(date);
-      } else if (trip.status === 'declined') {
+      } else if (
+        trip.status === 'declined' ||
+        trip.status === 'unattended'
+      ) {
         dates.unavailable.push(date);
       } else {
         dates.awaiting.push(date);
@@ -2402,7 +2550,7 @@ function ParentDashboard({
     return (
       trip.serviceDate === tomorrowKey &&
       now.getHours() >= 16 &&
-      trip.status !== 'completed'
+      !['completed', 'unattended'].includes(trip.status)
     );
   });
 
@@ -2841,7 +2989,13 @@ function DriverDashboard({
     Record<string, number | undefined>
   >({});
   const driverTrips = trips.filter((trip) => trip.schoolMine || trip.homeMine);
-  const active = driverTrips.filter((trip) => trip.status !== 'completed');
+  const active = driverTrips.filter(
+    (trip) =>
+      (trip.schoolMine &&
+        ['awaiting', 'accepted'].includes(trip.schoolStatus ?? '')) ||
+      (trip.homeMine &&
+        ['awaiting', 'accepted'].includes(trip.homeStatus ?? '')),
+  );
   const due = fees.fees
     .filter((fee) => ['due', 'part_paid'].includes(fee.status))
     .reduce((sum, fee) => sum + Number(fee.balance), 0);
@@ -3038,7 +3192,9 @@ function DriverDashboard({
                               </button>
                             </div>
                           )}
-                          {legStatus !== 'completed' && (
+                          {['awaiting', 'accepted', 'declined'].includes(
+                            legStatus ?? '',
+                          ) && (
                             <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                               <select
                                 aria-label={`New driver for ${directionStyle[leg].short}`}
@@ -4035,6 +4191,10 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
     completed: {
       label: 'Completed',
       className: 'bg-[#e8eee4] text-[#596653]',
+    },
+    unattended: {
+      label: 'Unattended · no fee charged',
+      className: 'bg-[#fde4df] text-[#96372d]',
     },
   };
   const detail = statusDetails[status ?? 'awaiting'] ?? statusDetails.awaiting;

@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
+import { expireUnattendedTrips } from '@/lib/trip-lifecycle';
 
 const tripSelect = `SELECT t.id, t.parent_id AS parentId, t.service_date AS serviceDate, t.pickup_time AS time, t.return_time AS returnTime, t.direction, t.pickup_address AS address, t.pickup_eircode AS eircode, t.status, t.total_price AS total, s.name AS school, s.address AS schoolAddress, s.eircode AS schoolEircode, p.full_name AS parent,
 COALESCE((SELECT SUM(amount) FROM payments WHERE trip_id=t.id),0) AS paid,
@@ -48,6 +49,7 @@ LEFT JOIN trip_legs l ON l.trip_id=t.id LEFT JOIN users ds ON ds.id=CASE WHEN l.
 export async function GET() {
   try {
     const user = await requireAppUser();
+    await expireUnattendedTrips();
     const predicate =
       user.role === 'admin'
         ? '1=1'
@@ -75,6 +77,8 @@ export async function GET() {
             : legStatuses.length &&
                 legStatuses.every((status) => status === 'accepted')
               ? 'accepted'
+              : legStatuses.includes('unattended')
+                ? 'unattended'
               : legStatuses.includes('declined')
                 ? 'declined'
                 : row.status;

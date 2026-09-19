@@ -3,7 +3,7 @@ import { jsonError, requireAppUser } from '@/lib/server-auth';
 
 const childSelect = `SELECT c.id, c.parent_id AS parentId, c.school_id AS schoolId,
 COALESCE(NULLIF(c.full_name, ''), TRIM(c.first_name || ' ' || c.last_name)) AS fullName,
-c.nickname, c.gender, c.age, c.class_name AS className,
+c.nickname, c.gender, c.date_of_birth AS dateOfBirth, c.age, c.class_name AS className,
 s.name AS schoolName, s.address AS schoolAddress, s.eircode AS schoolEircode,
 s.opens_at AS schoolOpensAt, s.closes_at AS schoolClosesAt,
 COALESCE(c.home_address, p.address) AS homeAddress,
@@ -12,6 +12,32 @@ c.photo_key AS photoKey, c.created_at AS createdAt
 FROM children c
 JOIN schools s ON s.id = c.school_id
 JOIN users p ON p.id = c.parent_id`;
+
+function ageFromDateOfBirth(dateOfBirth: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return null;
+  const [birthYear, birthMonth, birthDay] = dateOfBirth.split('-').map(Number);
+  const birth = new Date(Date.UTC(birthYear, birthMonth - 1, birthDay));
+  if (
+    birth.getUTCFullYear() !== birthYear ||
+    birth.getUTCMonth() !== birthMonth - 1 ||
+    birth.getUTCDate() !== birthDay
+  )
+    return null;
+  const todayParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(todayParts.find((item) => item.type === type)?.value ?? 0);
+  const year = part('year');
+  const month = part('month');
+  const day = part('day');
+  let age = year - birthYear;
+  if (month < birthMonth || (month === birthMonth && day < birthDay)) age -= 1;
+  return age;
+}
 
 export async function GET() {
   try {
@@ -46,7 +72,8 @@ export async function POST(request: Request) {
     const fullName = value('fullName');
     const nickname = value('nickname');
     const gender = value('gender');
-    const age = Number(value('age'));
+    const dateOfBirth = value('dateOfBirth');
+    const age = ageFromDateOfBirth(dateOfBirth);
     const className = value('className');
     const schoolId = Number(value('schoolId'));
     const homeAddress = value('homeAddress');
@@ -57,7 +84,7 @@ export async function POST(request: Request) {
       !parentId ||
       !fullName ||
       !['male', 'female'].includes(gender) ||
-      !Number.isInteger(age) ||
+      age === null ||
       age < 2 ||
       age > 19 ||
       !className ||
@@ -105,10 +132,10 @@ export async function POST(request: Request) {
 
     const child = await env.DB.prepare(
       `INSERT INTO children (
-        parent_id, school_id, full_name, first_name, last_name, nickname, gender, age, class_name,
+        parent_id, school_id, full_name, first_name, last_name, nickname, gender, date_of_birth, age, class_name,
         school_name, school_address, school_eircode, school_opens_at, school_closes_at,
         home_address, home_eircode, active, created_at
-      ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?) RETURNING id`,
+      ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?) RETURNING id`,
     )
       .bind(
         parentId,
@@ -117,6 +144,7 @@ export async function POST(request: Request) {
         fullName,
         nickname || null,
         gender,
+        dateOfBirth,
         age,
         className,
         school.name,
@@ -182,7 +210,8 @@ export async function PATCH(request: Request) {
     const fullName = value('fullName');
     const nickname = value('nickname');
     const gender = value('gender');
-    const age = Number(value('age'));
+    const dateOfBirth = value('dateOfBirth');
+    const age = ageFromDateOfBirth(dateOfBirth);
     const className = value('className');
     const schoolId = Number(value('schoolId'));
     const homeAddress = value('homeAddress');
@@ -193,7 +222,7 @@ export async function PATCH(request: Request) {
       !childId ||
       !fullName ||
       !['male', 'female'].includes(gender) ||
-      !Number.isInteger(age) ||
+      age === null ||
       age < 2 ||
       age > 19 ||
       !className ||
@@ -268,7 +297,7 @@ export async function PATCH(request: Request) {
 
     const update = photoKey
       ? env.DB.prepare(
-          `UPDATE children SET school_id=?,full_name=?,first_name=?,nickname=?,gender=?,age=?,class_name=?,
+          `UPDATE children SET school_id=?,full_name=?,first_name=?,nickname=?,gender=?,date_of_birth=?,age=?,class_name=?,
            school_name=?,school_address=?,school_eircode=?,school_opens_at=?,school_closes_at=?,
            home_address=?,home_eircode=?,photo_key=?,photo_content_type=?
            WHERE id=? AND parent_id=?`,
@@ -278,6 +307,7 @@ export async function PATCH(request: Request) {
           fullName,
           nickname || null,
           gender,
+          dateOfBirth,
           age,
           className,
           school.name,
@@ -293,7 +323,7 @@ export async function PATCH(request: Request) {
           actor.id,
         )
       : env.DB.prepare(
-          `UPDATE children SET school_id=?,full_name=?,first_name=?,nickname=?,gender=?,age=?,class_name=?,
+          `UPDATE children SET school_id=?,full_name=?,first_name=?,nickname=?,gender=?,date_of_birth=?,age=?,class_name=?,
            school_name=?,school_address=?,school_eircode=?,school_opens_at=?,school_closes_at=?,
            home_address=?,home_eircode=? WHERE id=? AND parent_id=?`,
         ).bind(
@@ -302,6 +332,7 @@ export async function PATCH(request: Request) {
           fullName,
           nickname || null,
           gender,
+          dateOfBirth,
           age,
           className,
           school.name,

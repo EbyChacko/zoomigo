@@ -116,6 +116,7 @@ export const children = sqliteTable(
     lastName: text('last_name').notNull(),
     nickname: text('nickname'),
     gender: text('gender', { enum: ['male', 'female'] }),
+    dateOfBirth: text('date_of_birth'),
     age: integer('age'),
     className: text('class_name'),
     schoolName: text('school_name'),
@@ -214,6 +215,7 @@ export const trips = sqliteTable(
         'transferred',
         'declined',
         'completed',
+        'unattended',
         'closed',
       ],
     })
@@ -267,7 +269,7 @@ export const tripLegs = sqliteTable(
     destinationEircode: text('destination_eircode'),
     assignedDriverId: integer('assigned_driver_id').references(() => users.id),
     status: text('status', {
-      enum: ['awaiting', 'accepted', 'declined', 'completed'],
+      enum: ['awaiting', 'accepted', 'declined', 'completed', 'unattended'],
     })
       .notNull()
       .default('awaiting'),
@@ -279,6 +281,7 @@ export const tripLegs = sqliteTable(
       table.assignedDriverId,
       table.status,
     ),
+    index('idx_trip_legs_status_trip').on(table.status, table.tripId),
   ],
 );
 

@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
+import { expireUnattendedTrips } from '@/lib/trip-lifecycle';
 
 export async function PATCH(
   request: Request,
@@ -7,6 +8,7 @@ export async function PATCH(
 ) {
   try {
     const actor = await requireAppUser();
+    await expireUnattendedTrips();
     const tripId = Number((await params).id);
     const body = (await request.json()) as Record<string, unknown>;
     const now = Date.now();
@@ -302,10 +304,22 @@ export async function PATCH(
         .bind(status, now, tripId, legDirection, expectedStatus, actor.id)
         .run();
       if (!result.meta.changes)
-        return Response.json(
-          { error: 'Trip leg was already changed.' },
-          { status: 409 },
-        );
+        {
+          const current = await env.DB.prepare(
+            'SELECT status FROM trip_legs WHERE trip_id=? AND direction=?',
+          )
+            .bind(tripId, legDirection)
+            .first<{ status: string }>();
+          return Response.json(
+            {
+              error:
+                current?.status === 'unattended'
+                  ? 'This request passed its pickup time and is now unattended. No fee was charged.'
+                  : 'Trip leg was already changed.',
+            },
+            { status: 409 },
+          );
+        }
       if (action === 'accept')
         await env.DB.prepare(
           `UPDATE fees SET driver_id=(SELECT assigned_driver_id FROM trip_legs WHERE trip_id=? AND direction=?), status='due', approved_at=?, updated_at=?
@@ -382,6 +396,8 @@ export async function PATCH(
         ? 'completed'
         : statuses.length && statuses.every((status) => status === 'accepted')
           ? 'accepted'
+          : statuses.includes('unattended')
+            ? 'unattended'
           : statuses.includes('declined')
             ? 'declined'
             : ['transfer', 'reassign'].includes(action)

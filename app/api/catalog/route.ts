@@ -31,7 +31,7 @@ export async function GET() {
       env.DB.prepare(
         `SELECT c.id, c.parent_id AS parentId, c.school_id AS schoolId,
              COALESCE(NULLIF(c.full_name, ''), TRIM(c.first_name || ' ' || c.last_name)) AS fullName,
-             c.nickname, c.gender, c.age, c.class_name AS className,
+             c.nickname, c.gender, c.date_of_birth AS dateOfBirth, c.age, c.class_name AS className,
              s.name AS schoolName, s.address AS schoolAddress,
              s.eircode AS schoolEircode, s.opens_at AS schoolOpensAt,
              s.closes_at AS schoolClosesAt,
