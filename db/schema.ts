@@ -55,6 +55,35 @@ export const users = sqliteTable(
   ],
 );
 
+export const emailVerificationChallenges = sqliteTable(
+  'email_verification_challenges',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    email: text('email').notNull(),
+    fullName: text('full_name').notNull(),
+    role: text('role', { enum: ['driver', 'parent'] }).notNull(),
+    phone: text('phone').notNull(),
+    address: text('address'),
+    eircode: text('eircode'),
+    passwordHash: text('password_hash').notNull(),
+    passwordSalt: text('password_salt').notNull(),
+    passwordIterations: integer('password_iterations').notNull(),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    resendAvailableAt: integer('resend_available_at', {
+      mode: 'timestamp_ms',
+    }).notNull(),
+    attemptCount: integer('attempt_count').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(5),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_email_verification_email').on(table.email),
+    index('idx_email_verification_expiry').on(table.expiresAt),
+  ],
+);
+
 export const sessions = sqliteTable(
   'sessions',
   {

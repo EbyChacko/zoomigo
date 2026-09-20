@@ -18,6 +18,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  MailCheck,
   Menu,
   Pencil,
   PanelLeft,
@@ -685,6 +686,11 @@ function AuthScreen({
   const [saving, setSaving] = useState(false);
   const [approvalNeeded, setApprovalNeeded] = useState(false);
   const [adminSetupAvailable, setAdminSetupAvailable] = useState(false);
+  const [verification, setVerification] = useState<{
+    email: string;
+    maskedEmail: string;
+  } | null>(null);
+  const [resendSeconds, setResendSeconds] = useState(0);
 
   useEffect(() => {
     void fetch('/api/auth/setup-admin')
@@ -697,6 +703,15 @@ function AuthScreen({
       .catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = window.setInterval(
+      () => setResendSeconds((seconds) => Math.max(0, seconds - 1)),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [resendSeconds]);
+
   const submit = async (
     event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
   ) => {
@@ -706,6 +721,9 @@ function AuthScreen({
     const form = new FormData(event.currentTarget);
     const passwordEntry = form.get('password');
     const password = typeof passwordEntry === 'string' ? passwordEntry : '';
+    const emailEntry = form.get('email');
+    const submittedEmail =
+      typeof emailEntry === 'string' ? emailEntry.trim().toLowerCase() : '';
     if (authMode !== 'login' && password !== form.get('confirmPassword')) {
       setError('Passwords do not match.');
       setSaving(false);
@@ -724,17 +742,76 @@ function AuthScreen({
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const result = (await response.json()) as { error?: string };
+    const result = (await response.json()) as {
+      error?: string;
+      email?: string;
+      maskedEmail?: string;
+      resendAfterSeconds?: number;
+    };
     setSaving(false);
     if (!response.ok) {
       setError(result.error ?? 'Unable to continue. Please try again.');
       return;
     }
     if (authMode === 'signup') {
-      setApprovalNeeded(true);
+      setVerification({
+        email: result.email ?? submittedEmail,
+        maskedEmail: result.maskedEmail ?? submittedEmail,
+      });
+      setResendSeconds(result.resendAfterSeconds ?? 60);
       return;
     }
     await onAuthenticated();
+  };
+
+  const verifyEmail = async (
+    event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
+  ) => {
+    event.preventDefault();
+    if (!verification) return;
+    setSaving(true);
+    setError('');
+    const form = new FormData(event.currentTarget);
+    const response = await fetch('/api/signup/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: verification.email,
+        code: form.get('code'),
+      }),
+    });
+    const result = (await response.json()) as { error?: string };
+    setSaving(false);
+    if (!response.ok) {
+      setError(result.error ?? 'The email could not be verified.');
+      return;
+    }
+    setVerification(null);
+    setApprovalNeeded(true);
+  };
+
+  const resendCode = async () => {
+    if (!verification || resendSeconds > 0) return;
+    setSaving(true);
+    setError('');
+    const response = await fetch('/api/signup/resend', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: verification.email }),
+    });
+    const result = (await response.json()) as {
+      error?: string;
+      resendAfterSeconds?: number;
+      retryAfterSeconds?: number;
+    };
+    setSaving(false);
+    if (!response.ok) {
+      setError(result.error ?? 'A new code could not be sent.');
+      if (result.retryAfterSeconds)
+        setResendSeconds(result.retryAfterSeconds);
+      return;
+    }
+    setResendSeconds(result.resendAfterSeconds ?? 60);
   };
 
   if (approvalNeeded)
@@ -746,6 +823,77 @@ function AuthScreen({
           setAuthMode('login');
         }}
       />
+    );
+
+  if (verification)
+    return (
+      <main className="auth-shell auth-shell-masked">
+        <div className="auth-backdrop" />
+        <section className="auth-card auth-entry-card text-center">
+          <ZoomigoLogo className="mx-auto w-48 sm:w-56" />
+          <span className="mx-auto mt-7 grid size-16 place-items-center rounded-2xl bg-[#dff7f7] text-[#147b80]">
+            <MailCheck aria-hidden="true" className="size-8" />
+          </span>
+          <h1 className="mt-4 font-heading text-2xl font-bold text-[#202A44]">
+            Check your email
+          </h1>
+          <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
+            We sent a six-digit verification code to{' '}
+            <strong className="text-[#202A44]">{verification.maskedEmail}</strong>.
+            The code expires in 10 minutes.
+          </p>
+          <form onSubmit={verifyEmail} className="mt-6 text-left">
+            <Field label="Verification code">
+              <input
+                name="code"
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                placeholder="000000"
+                className="form-control text-center font-heading text-2xl tracking-[0.35em]"
+              />
+            </Field>
+            {error && (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl bg-[#fde4df] p-3 text-sm font-bold text-[#96372d]"
+              >
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={saving}
+              className="auth-primary mt-5 w-full"
+            >
+              <ShieldCheck aria-hidden="true" className="size-5" />
+              {saving ? 'Verifying…' : 'Verify email and create account'}
+            </button>
+          </form>
+          <button
+            type="button"
+            disabled={saving || resendSeconds > 0}
+            onClick={() => void resendCode()}
+            className="mt-4 text-sm font-bold text-[#6C4BD3] disabled:cursor-not-allowed disabled:text-[#202A44]/45"
+          >
+            {resendSeconds > 0
+              ? `Send a new code in ${resendSeconds}s`
+              : 'Send a new code'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setVerification(null);
+              setError('');
+            }}
+            className="mx-auto mt-3 block text-xs font-bold text-[#202A44]/65"
+          >
+            Change signup details
+          </button>
+        </section>
+      </main>
     );
 
   return (
@@ -918,13 +1066,14 @@ function AuthScreen({
               : authMode === 'login'
                 ? 'Log in securely'
                 : authMode === 'signup'
-                  ? 'Create account for approval'
+                  ? 'Email verification'
                   : 'Set administrator password'}
           </button>
           {authMode === 'signup' && (
             <p className="mt-4 text-center text-xs leading-5 text-muted-foreground">
-              The administrator will be notified. Your account remains locked
-              until it is approved.
+              We will verify your email first. After verification, the
+              administrator will be notified and your account will remain
+              locked until approved.
             </p>
           )}
           {(adminSetupAvailable || authMode === 'admin-setup') && (
