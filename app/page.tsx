@@ -1475,6 +1475,11 @@ function Sidebar({
                 {group.items.map(([label, section, Icon]) => (
                   <button
                     key={section}
+                    data-active={
+                      activeSection === section ||
+                      (section === 'admin-dashboard' &&
+                        activeSection === 'dashboard')
+                    }
                     aria-label={label}
                     onClick={() => {
                       onNavigate(section);

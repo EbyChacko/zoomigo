@@ -334,7 +334,7 @@ article.rounded-2xl.border {
 }
 
 .glass-sidebar {
-  background: rgb(32 42 68 / 88%) !important;
+  background: #202a44 !important;
   backdrop-filter: blur(24px) saturate(135%);
 }
 
@@ -351,6 +351,11 @@ article.rounded-2xl.border {
   .collapsed-sidebar-item:hover,
   .collapsed-sidebar-item:focus-visible {
     z-index: 20;
+    width: 240px;
+  }
+
+  .collapsed-sidebar-item:not([data-active='true']):hover,
+  .collapsed-sidebar-item:not([data-active='true']):focus-visible {
     width: 252px;
     margin-left: -12px;
     padding-left: 27px;
@@ -360,10 +365,17 @@ article.rounded-2xl.border {
     background: linear-gradient(
       90deg,
       transparent 0 72px,
-      rgb(32 42 68 / 88%) 72px 100%
+      #202a44 72px 100%
     ) !important;
     color: white !important;
     backdrop-filter: blur(24px) saturate(135%);
+  }
+
+  .collapsed-sidebar-item[data-active='true']:hover,
+  .collapsed-sidebar-item[data-active='true']:focus-visible {
+    background: rgb(255 255 255 / 90%) !important;
+    color: #202a44 !important;
+    box-shadow: 0 8px 18px rgb(32 42 68 / 18%);
   }
 }
 
