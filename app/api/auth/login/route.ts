@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@/lib/cloudflare-workers-shim';
 import { createSession, jsonError, sessionCookie } from '@/lib/server-auth';
 import { verifyPassword } from '@/lib/password-auth';
 

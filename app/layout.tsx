@@ -15,7 +15,9 @@ const nunito = Nunito_Sans({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://zoomigo.cybe1990.chatgpt.site'),
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL || 'https://zoomigo.vercel.app',
+  ),
   title: 'Zoomigo — Your friendly travel Companion.',
   description:
     'School taxi trips, drivers and payments — beautifully organised for every family.',

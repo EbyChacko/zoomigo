@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@/lib/cloudflare-workers-shim';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
 
 const childSelect = `SELECT c.id, c.parent_id AS parentId, c.school_id AS schoolId,

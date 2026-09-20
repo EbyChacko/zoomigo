@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@/lib/cloudflare-workers-shim';
 import { createPasswordRecord, validatePassword } from '@/lib/password-auth';
 import { jsonError } from '@/lib/server-auth';
 

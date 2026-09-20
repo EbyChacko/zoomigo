@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@/lib/cloudflare-workers-shim';
 import { getAppUser, jsonError, requireAppUser } from '@/lib/server-auth';
 
 export async function GET() {

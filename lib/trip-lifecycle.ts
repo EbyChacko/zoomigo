@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@/lib/cloudflare-workers-shim';
 
 function dublinNow() {
   const parts = new Intl.DateTimeFormat('en-CA', {

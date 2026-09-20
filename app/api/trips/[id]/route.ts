@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@/lib/cloudflare-workers-shim';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
 import { expireUnattendedTrips } from '@/lib/trip-lifecycle';
 

@@ -1,11 +1,11 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@/lib/cloudflare-workers-shim';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
 import { expireUnattendedTrips } from '@/lib/trip-lifecycle';
 
 const tripSelect = `SELECT t.id, t.parent_id AS parentId, t.service_date AS serviceDate, t.pickup_time AS time, t.return_time AS returnTime, t.direction, t.pickup_address AS address, t.pickup_eircode AS eircode, t.status, t.total_price AS total, s.name AS school, s.address AS schoolAddress, s.eircode AS schoolEircode, p.full_name AS parent, p.phone AS parentPhone,
 COALESCE((SELECT SUM(amount) FROM payments WHERE trip_id=t.id),0) AS paid,
-GROUP_CONCAT(DISTINCT c.first_name) AS childNames,
-GROUP_CONCAT(DISTINCT c.id) AS childIds,
+STRING_AGG(DISTINCT c.first_name, ',') AS childNames,
+STRING_AGG(DISTINCT c.id::text, ',') AS childIds,
 MAX(CASE WHEN l.direction='school' THEN l.assigned_driver_id END) AS schoolDriverId,
 MAX(CASE WHEN l.direction='home' THEN l.assigned_driver_id END) AS homeDriverId,
 MAX(CASE WHEN l.direction='school' THEN ds.full_name END) AS schoolDriver,
@@ -64,7 +64,7 @@ export async function GET() {
         : user.role === 'driver'
           ? '(t.parent_id=? OR EXISTS (SELECT 1 FROM trip_legs dl WHERE dl.trip_id=t.id AND dl.assigned_driver_id=?))'
           : 't.parent_id=?';
-    const query = `${tripSelect} WHERE ${predicate} GROUP BY t.id ORDER BY t.service_date, t.pickup_time`;
+    const query = `${tripSelect} WHERE ${predicate} GROUP BY t.id, s.id, p.id ORDER BY t.service_date, t.pickup_time`;
     const result =
       user.role === 'admin'
         ? await env.DB.prepare(query).all()

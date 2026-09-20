@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@/lib/cloudflare-workers-shim';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
 
 export async function GET(
@@ -40,7 +40,8 @@ export async function GET(
     const object = await env.KID_PHOTOS.get(child.photoKey);
     if (!object)
       return Response.json({ error: 'Photo not found.' }, { status: 404 });
-    return new Response(object.body, {
+    const body = Uint8Array.from(object.body).buffer;
+    return new Response(body, {
       headers: {
         'content-type': child.contentType || 'application/octet-stream',
         'cache-control': 'private, no-store',

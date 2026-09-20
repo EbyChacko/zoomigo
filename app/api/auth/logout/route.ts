@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '@/lib/cloudflare-workers-shim';
 import { cookies } from 'next/headers';
 import {
   clearSessionCookie,

@@ -1,25 +1,13 @@
-import { env } from 'cloudflare:workers';
-import { getChatGPTUser } from '@/app/chatgpt-auth';
+import { env } from '@/lib/cloudflare-workers-shim';
 import { createPasswordRecord, validatePassword } from '@/lib/password-auth';
 import { createSession, jsonError, sessionCookie } from '@/lib/server-auth';
 
 export async function GET() {
   try {
-    const identity = await getChatGPTUser();
-    if (!identity) return Response.json({ available: false });
-    const admin = await env.DB.prepare(
-      "SELECT password_hash AS passwordHash FROM users WHERE lower(email) = lower(?) AND role = 'admin'",
-    )
-      .bind(identity.email)
-      .first<{ passwordHash?: string | null }>();
     const count = await env.DB.prepare(
       'SELECT COUNT(*) AS count FROM users',
     ).first<{ count: number }>();
-    return Response.json({
-      available:
-        (Boolean(admin) && admin?.passwordHash == null) ||
-        Number(count?.count ?? 0) === 0,
-    });
+    return Response.json({ available: Number(count?.count ?? 0) === 0 });
   } catch {
     return Response.json({ available: false });
   }
@@ -27,12 +15,6 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const identity = await getChatGPTUser();
-    if (!identity)
-      return Response.json(
-        { error: 'Administrator identity could not be verified.' },
-        { status: 403 },
-      );
     const body = (await request.json()) as {
       email?: string;
       password?: string;
@@ -40,67 +22,41 @@ export async function POST(request: Request) {
     };
     const email = body.email?.trim().toLowerCase() ?? '';
     const password = body.password ?? '';
-    if (email !== identity.email.toLowerCase())
+    if (!email || !/^\S+@\S+\.\S+$/.test(email))
       return Response.json(
-        { error: 'Use the email connected to this administrator.' },
-        { status: 403 },
+        { error: 'Enter a valid administrator email.' },
+        { status: 400 },
       );
     const passwordError = validatePassword(password);
     if (passwordError)
       return Response.json({ error: passwordError }, { status: 400 });
 
-    const existing = await env.DB.prepare(
-      "SELECT id, password_hash AS passwordHash FROM users WHERE lower(email) = lower(?) AND role = 'admin'",
-    )
-      .bind(email)
-      .first<{ id: number; passwordHash?: string | null }>();
-    if (existing?.passwordHash)
+    const count = await env.DB.prepare(
+      'SELECT COUNT(*) AS count FROM users',
+    ).first<{ count: number }>();
+    if (Number(count?.count ?? 0) > 0)
       return Response.json(
-        { error: 'Administrator login is already configured.' },
+        { error: 'Administrator setup is already complete.' },
         { status: 409 },
       );
     const passwordRecord = await createPasswordRecord(password);
     const now = Date.now();
-    let userId = existing?.id;
-    if (userId) {
-      await env.DB.prepare(
-        `UPDATE users SET password_hash=?, password_salt=?, password_iterations=?,
-         email_verified_at=?, active=1, approval_status='approved' WHERE id=?`,
+    const created = await env.DB.prepare(
+      `INSERT INTO users (email, full_name, role, active, approval_status,
+       email_verified_at, password_hash, password_salt, password_iterations, created_at)
+       VALUES (?, ?, 'admin', 1, 'approved', ?, ?, ?, ?, ?) RETURNING id`,
+    )
+      .bind(
+        email,
+        body.fullName?.trim() || email,
+        now,
+        passwordRecord.passwordHash,
+        passwordRecord.passwordSalt,
+        passwordRecord.passwordIterations,
+        now,
       )
-        .bind(
-          passwordRecord.passwordHash,
-          passwordRecord.passwordSalt,
-          passwordRecord.passwordIterations,
-          now,
-          userId,
-        )
-        .run();
-    } else {
-      const count = await env.DB.prepare(
-        'SELECT COUNT(*) AS count FROM users',
-      ).first<{ count: number }>();
-      if (Number(count?.count ?? 0) > 0)
-        return Response.json(
-          { error: 'Administrator account was not found.' },
-          { status: 403 },
-        );
-      const created = await env.DB.prepare(
-        `INSERT INTO users (email, full_name, role, active, approval_status,
-         email_verified_at, password_hash, password_salt, password_iterations, created_at)
-         VALUES (?, ?, 'admin', 1, 'approved', ?, ?, ?, ?, ?) RETURNING id`,
-      )
-        .bind(
-          email,
-          body.fullName?.trim() || identity.fullName || email,
-          now,
-          passwordRecord.passwordHash,
-          passwordRecord.passwordSalt,
-          passwordRecord.passwordIterations,
-          now,
-        )
-        .first<{ id: number }>();
-      userId = created?.id;
-    }
+      .first<{ id: number }>();
+    const userId = created?.id;
     if (!userId) throw new Error('Administrator setup failed');
     const token = await createSession(userId);
     return Response.json(
