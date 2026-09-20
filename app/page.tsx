@@ -156,6 +156,7 @@ type Trip = {
   returnTime?: string;
   school: string;
   parent: string;
+  parentPhone?: string | null;
   children: string[];
   address: string;
   eircode: string;
@@ -174,6 +175,14 @@ type Trip = {
   schoolEircode?: string;
   schoolStatus?: string;
   homeStatus?: string;
+  schoolPickupAddress?: string | null;
+  schoolPickupEircode?: string | null;
+  schoolDestinationAddress?: string | null;
+  schoolDestinationEircode?: string | null;
+  homePickupAddress?: string | null;
+  homePickupEircode?: string | null;
+  homeDestinationAddress?: string | null;
+  homeDestinationEircode?: string | null;
   schoolTransferTo?: string | null;
   schoolTransferBy?: string | null;
   schoolTransferAt?: number | null;
@@ -334,10 +343,7 @@ export default function HomePage() {
 
   const setCollapsedSidebar = (collapsed: boolean) => {
     setSidebarCollapsed(collapsed);
-    window.localStorage.setItem(
-      'zoomigo-sidebar-collapsed',
-      String(collapsed),
-    );
+    window.localStorage.setItem('zoomigo-sidebar-collapsed', String(collapsed));
   };
 
   const loadApp = useCallback(async () => {
@@ -1192,15 +1198,12 @@ const isUpcomingTripLeg = (
     leg === 'school' ? trip.time : trip.returnTime || trip.time;
   return Boolean(
     trip.serviceDate &&
-      (trip.serviceDate > current.date ||
-        (trip.serviceDate === current.date && pickupTime > current.time)),
+    (trip.serviceDate > current.date ||
+      (trip.serviceDate === current.date && pickupTime > current.time)),
   );
 };
 
-function buildUtilityRailItems(
-  role: Role,
-  trips: Trip[],
-): UtilityRailItem[] {
+function buildUtilityRailItems(role: Role, trips: Trip[]): UtilityRailItem[] {
   const today = dublinDateKey();
 
   if (role === 'driver') {
@@ -1253,9 +1256,7 @@ function buildUtilityRailItems(
             ? `${trip.schoolDriver || 'School driver pending'} · ${trip.homeDriver || 'Home driver pending'}`
             : trip.driver || 'Driver pending',
         time:
-          trip.direction === 'home'
-            ? trip.returnTime || trip.time
-            : trip.time,
+          trip.direction === 'home' ? trip.returnTime || trip.time : trip.time,
       }));
   }
 
@@ -1448,8 +1449,12 @@ function Sidebar({
         >
           <PanelLeft aria-hidden="true" className="size-[18px]" />
         </button>
-        <div className={`mb-6 rounded-2xl border border-white/20 bg-white/10 p-3 text-white shadow-sm backdrop-blur-xl ${collapsed ? 'lg:p-1.5' : ''}`}>
-          <div className={`flex items-center gap-3 ${collapsed ? 'lg:justify-center' : ''}`}>
+        <div
+          className={`mb-6 rounded-2xl border border-white/20 bg-white/10 p-3 text-white shadow-sm backdrop-blur-xl ${collapsed ? 'lg:p-1.5' : ''}`}
+        >
+          <div
+            className={`flex items-center gap-3 ${collapsed ? 'lg:justify-center' : ''}`}
+          >
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#FFE66D] text-sm font-black text-[#202A44]">
               {name
                 .split(' ')
@@ -1468,7 +1473,9 @@ function Sidebar({
         <nav className="space-y-1.5" aria-label={`${role} navigation`}>
           {menus[role].map((group) => (
             <div key={group.title} className="mb-5 last:mb-0">
-              <p className={`mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#FFE66D] ${collapsed ? 'lg:hidden' : ''}`}>
+              <p
+                className={`mb-2 px-3 text-[11px] font-black uppercase tracking-[.16em] text-[#FFE66D] ${collapsed ? 'lg:hidden' : ''}`}
+              >
                 {group.title}
               </p>
               <div className="space-y-1.5">
@@ -1699,6 +1706,7 @@ function ChildrenDashboard({
                 ? 'Update the saved details below. Leave the photo field empty to keep the current photo.'
                 : 'Fields marked with * are required. Photos can be JPG, PNG or WebP up to 4 MB.'
             }
+            tone="purple"
           />
           <form
             key={editingChild?.id ?? 'new-student'}
@@ -2068,24 +2076,29 @@ function AdminBalanceOverview({ data }: { data: FeeData }) {
           title="Outstanding by parent and driver"
           subtitle="Only driver-approved trip directions are included."
           badge={`${balances.filter((balance) => balance.due > 0).length} pending`}
+          tone="orange"
         />
         <div className="mt-4 space-y-3">
           {balances.map((balance) => (
             <article
               key={balance.key}
-              className="rounded-2xl border border-[#e8dfc9] bg-white/72 p-3 sm:p-4"
+              className="overflow-hidden rounded-2xl border border-[#e0d8ef] bg-white/82 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
             >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="bg-[#6C4BD3] px-4 py-3 text-white">
                 <div className="min-w-0">
-                  <p className="text-xs font-black uppercase tracking-[.1em] text-[#6C4BD3]">
+                  <p className="text-xs font-black uppercase tracking-[.1em] text-white/70">
                     Parent → Driver
                   </p>
-                  <p className="mt-1 text-wrap-safe font-heading text-base font-black text-[#202A44]">
+                  <p className="mt-1 text-wrap-safe font-heading text-base font-black text-white">
                     {balance.parentName}{' '}
-                    <span className="text-[#9a8f74]">→</span>{' '}
+                    <span className="text-[#FFE66D]">→</span>{' '}
                     {balance.driverName}
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                </div>
+              </div>
+              <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs text-muted-foreground">
                     {balance.trips} approved{' '}
                     {balance.trips === 1 ? 'trip' : 'trips'} ·{' '}
                     {euro.format(balance.charged)} charged ·{' '}
@@ -2226,19 +2239,17 @@ function FeesDashboard({
     receivableAccounts[0];
   const paymentReceipts = Array.from(
     data.payments
-      .filter(
-        (payment) => {
-          const matchesDriver =
-            mode === 'driver' ||
-            !selectedDriverId ||
-            Number(payment.driverId) === selectedDriverId;
-          const matchesParent =
-            mode === 'parent' ||
-            !selectedParentId ||
-            Number(payment.parentId) === selectedParentId;
-          return matchesDriver && matchesParent;
-        },
-      )
+      .filter((payment) => {
+        const matchesDriver =
+          mode === 'driver' ||
+          !selectedDriverId ||
+          Number(payment.driverId) === selectedDriverId;
+        const matchesParent =
+          mode === 'parent' ||
+          !selectedParentId ||
+          Number(payment.parentId) === selectedParentId;
+        return matchesDriver && matchesParent;
+      })
       .reduce((receipts, payment) => {
         const key = `${payment.receivedAt}:${payment.parentName}:${payment.driverId ?? payment.driverName}`;
         const current = receipts.get(key) ?? {
@@ -2276,6 +2287,7 @@ function FeesDashboard({
         title={title}
         subtitle="Combined totals from every approved one-way trip."
         badge={`${records.length} ${records.length === 1 ? 'account' : 'accounts'}`}
+        tone={mode === 'parent' ? 'purple' : 'aqua'}
       />
       <div className="mt-3 space-y-2">
         {records.length ? (
@@ -2457,6 +2469,7 @@ function FeesDashboard({
           <CardHeading
             title="Receive fees"
             subtitle="Record one payment and Zoomigo will apply it to the oldest outstanding trips first."
+            tone="aqua"
           />
           <form
             onSubmit={recordReceipt}
@@ -2515,40 +2528,41 @@ function FeesDashboard({
               ? `Trips with ${selectedDriver.name}`
               : selectedParent
                 ? `Trips for ${selectedParent.name}`
-              : mode === 'parent'
-                ? 'My trip fees'
-                : 'Parent balances'
+                : mode === 'parent'
+                  ? 'My trip fees'
+                  : 'Parent balances'
           }
           subtitle="One fee is created for each driver-approved trip direction."
           badge={`${displayedFees.length} records`}
+          tone="ink"
         />
         <div className="mt-4 space-y-3">
           {displayedFees.length ? (
             displayedFees.map((fee) => (
               <div
                 key={fee.id}
-                className="rounded-2xl border border-[#e8dfc9] bg-white/70 p-3"
+                className="overflow-hidden rounded-2xl border border-[#d6dce7] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
               >
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-col lg:flex-row lg:items-stretch">
+                  <div className="min-w-0 flex-1 bg-[#202A44] p-3 text-white">
                     <div className="flex flex-wrap items-center gap-2">
-                      <strong>{fee.childName}</strong>
+                      <strong className="text-white">{fee.childName}</strong>
                       <DirectionBadge direction={fee.direction} />
-                      <span className="rounded-full bg-muted px-2 py-1 text-xs font-bold capitalize">
+                      <span className="rounded-full bg-white/90 px-2 py-1 text-xs font-bold capitalize text-[#202A44]">
                         {fee.status.replaceAll('_', ' ')}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
+                    <p className="mt-1 text-xs text-white/70">
                       {formatTripDate(fee.serviceDate)} ·{' '}
                       {formatClockTime(fee.pickupTime)} · {fee.schoolName}
                     </p>
-                    <p className="mt-1 text-xs font-bold">
+                    <p className="mt-1 text-xs font-bold text-white/85">
                       {mode !== 'parent' ? `Parent: ${fee.parentName} · ` : ''}
                       Driver: {fee.driverName || 'Awaiting approval'}
                     </p>
                   </div>
                   <div
-                    className={`grid w-full gap-2 border-t border-[#e8dfc9] pt-3 text-left text-xs lg:w-auto lg:gap-3 lg:border-0 lg:pt-0 lg:text-right ${mode === 'parent' ? 'grid-cols-1' : 'grid-cols-3'}`}
+                    className={`grid w-full gap-2 p-3 text-left text-xs lg:w-auto lg:min-w-[250px] lg:items-center lg:gap-3 lg:text-right ${mode === 'parent' ? 'grid-cols-1' : 'grid-cols-3'}`}
                   >
                     <div className="min-w-0 rounded-xl bg-white/70 p-2 lg:bg-transparent lg:p-0">
                       <span className="block text-[10px] font-black uppercase tracking-wide text-muted-foreground lg:text-xs lg:font-normal lg:normal-case lg:tracking-normal">
@@ -2596,9 +2610,10 @@ function FeesDashboard({
               ? `Payments to ${selectedDriver.name}`
               : selectedParent
                 ? `Payments from ${selectedParent.name}`
-              : 'Payment history'
+                : 'Payment history'
           }
           subtitle="A timestamped record shared with the parent and receiving driver."
+          tone="purple"
         />
         <div className="mt-4 divide-y divide-border">
           {paymentReceipts.length ? (
@@ -2614,9 +2629,8 @@ function FeesDashboard({
                       : payment.parentName}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {formatDateTime(payment.receivedAt)}{' '}
-                    · received by {payment.driverName} · applied to{' '}
-                    {payment.allocations}{' '}
+                    {formatDateTime(payment.receivedAt)} · received by{' '}
+                    {payment.driverName} · applied to {payment.allocations}{' '}
                     {payment.allocations === 1 ? 'trip' : 'trips'}
                   </p>
                 </div>
@@ -2674,6 +2688,20 @@ function ParentDashboard({
   const myTrips = trips.filter((trip) =>
     catalog.children.some((child) => trip.childIds.includes(child.id)),
   );
+  const currentDublinTime = dublinDateTime();
+  const upcomingTrips = myTrips.filter(
+    (trip) =>
+      (trip.direction !== 'home' &&
+        !['completed', 'unattended', 'declined'].includes(
+          trip.schoolStatus ?? '',
+        ) &&
+        isUpcomingTripLeg(trip, 'school', currentDublinTime)) ||
+      (trip.direction !== 'school' &&
+        !['completed', 'unattended', 'declined'].includes(
+          trip.homeStatus ?? '',
+        ) &&
+        isUpcomingTripLeg(trip, 'home', currentDublinTime)),
+  );
   const bookingDates = myTrips.reduce(
     (dates, trip) => {
       if (!trip.serviceDate) return dates;
@@ -2682,10 +2710,7 @@ function ParentDashboard({
       const date = new Date(year, month - 1, day);
       if (trip.status === 'accepted' || trip.status === 'completed') {
         dates.confirmed.push(date);
-      } else if (
-        trip.status === 'declined' ||
-        trip.status === 'unattended'
-      ) {
+      } else if (trip.status === 'declined' || trip.status === 'unattended') {
         dates.unavailable.push(date);
       } else {
         dates.awaiting.push(date);
@@ -2819,6 +2844,7 @@ function ParentDashboard({
           <CardHeading
             title="Choose a day"
             subtitle="Tap a date to book a school run."
+            tone="yellow"
             badge={
               selectedDate
                 ? new Intl.DateTimeFormat('en-IE', {
@@ -2844,7 +2870,7 @@ function ParentDashboard({
               setSelectedDate(date);
               setEditing(false);
             }}
-            className="zoomigo-calendar mx-auto w-fit max-w-full p-0 [--cell-size:36px] sm:[--cell-size:38px]"
+            className="zoomigo-calendar mx-auto mt-3 w-fit max-w-full p-0 [--cell-size:36px] sm:[--cell-size:38px]"
             classNames={{
               root: 'mx-auto w-fit max-w-full',
               month: 'flex w-fit flex-col gap-2',
@@ -3136,11 +3162,18 @@ function ParentDashboard({
         <CardHeading
           title="My upcoming trips"
           subtitle="Driver and payment details update here automatically."
+          tone="purple"
+          badge={`${upcomingTrips.length} upcoming`}
         />
-        <div className="grid gap-3 md:grid-cols-2">
-          {myTrips.map((trip) => (
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          {upcomingTrips.map((trip) => (
             <TripMini key={trip.id} trip={trip} />
           ))}
+          {!upcomingTrips.length && (
+            <p className="rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-8 text-center text-sm text-muted-foreground md:col-span-2">
+              No upcoming trips are booked.
+            </p>
+          )}
         </div>
       </Card>
     </>
@@ -3251,8 +3284,9 @@ function DriverDashboard({
           title="Trip requests & upcoming route"
           subtitle="New requests appear in your Zoomigo inbox."
           badge={`${active.length} active`}
+          tone="ink"
         />
-        <div className="space-y-3">
+        <div className="mt-4 space-y-3">
           {active.map((trip) => (
             <div
               key={trip.id}
@@ -3278,11 +3312,64 @@ function DriverDashboard({
                   {formatTripDate(trip.serviceDate)}
                 </p>
               </div>
+              <div className="grid grid-cols-2 gap-2 border-b border-[#e7eaf0] bg-[#f8f9fc]/90 px-4 py-3 lg:grid-cols-4">
+                <div className="min-w-0 rounded-xl bg-white px-3 py-2">
+                  <p className="text-[10px] font-black uppercase tracking-wide text-[#6C4BD3]">
+                    Parent
+                  </p>
+                  <p className="text-wrap-safe mt-1 text-sm font-black text-[#202A44]">
+                    {trip.parent}
+                  </p>
+                  {trip.parentPhone && (
+                    <a
+                      href={`tel:${trip.parentPhone}`}
+                      className="text-wrap-safe mt-1 block text-xs font-bold text-[#246176] underline decoration-[#19C3C8] underline-offset-2"
+                    >
+                      {trip.parentPhone}
+                    </a>
+                  )}
+                </div>
+                <div className="min-w-0 rounded-xl bg-white px-3 py-2">
+                  <p className="text-[10px] font-black uppercase tracking-wide text-[#6C4BD3]">
+                    Children
+                  </p>
+                  <p className="text-wrap-safe mt-1 text-sm font-black text-[#202A44]">
+                    {trip.children.join(' & ')}
+                  </p>
+                  <p className="mt-1 text-xs text-[#526078]">
+                    {trip.children.length}{' '}
+                    {trip.children.length === 1 ? 'passenger' : 'passengers'}
+                  </p>
+                </div>
+                <div className="min-w-0 rounded-xl bg-white px-3 py-2">
+                  <p className="text-[10px] font-black uppercase tracking-wide text-[#6C4BD3]">
+                    School
+                  </p>
+                  <p className="text-wrap-safe mt-1 text-sm font-black text-[#202A44]">
+                    {trip.school}
+                  </p>
+                  <p className="text-wrap-safe mt-1 text-xs text-[#526078]">
+                    {trip.schoolEircode || 'Eircode unavailable'}
+                  </p>
+                </div>
+                <div className="min-w-0 rounded-xl bg-white px-3 py-2">
+                  <p className="text-[10px] font-black uppercase tracking-wide text-[#6C4BD3]">
+                    Booking total
+                  </p>
+                  <p className="mt-1 whitespace-nowrap text-sm font-black text-[#202A44]">
+                    {euro.format(trip.total)}
+                  </p>
+                  <p className="mt-1 text-xs text-[#526078]">
+                    {directionStyle[trip.direction].label}
+                  </p>
+                </div>
+              </div>
               <div className="grid gap-3 px-4 pb-4 pt-3 xl:grid-cols-2">
                 {(['school', 'home'] as const)
-                  .filter((leg) =>
-                    (leg === 'school' ? trip.schoolMine : trip.homeMine) &&
-                    isUpcomingTripLeg(trip, leg, currentDublinTime),
+                  .filter(
+                    (leg) =>
+                      (trip.direction === 'both' || trip.direction === leg) &&
+                      isUpcomingTripLeg(trip, leg, currentDublinTime),
                   )
                   .map((leg) => {
                     const legStatus =
@@ -3300,6 +3387,10 @@ function DriverDashboard({
                         ? trip.schoolTransferAt
                         : trip.homeTransferAt;
                     const transferKey = `${trip.id}-${leg}`;
+                    const assignedDriver =
+                      leg === 'school' ? trip.schoolDriver : trip.homeDriver;
+                    const isMine =
+                      leg === 'school' ? trip.schoolMine : trip.homeMine;
                     const replacementDrivers = drivers.filter(
                       (driver) => driver.id !== driverId,
                     );
@@ -3312,26 +3403,28 @@ function DriverDashboard({
                         : trip.returnTime || trip.time;
                     const routeFrom =
                       leg === 'school'
-                        ? `${trip.address}, ${trip.eircode}`
-                        : `${trip.school}${trip.schoolAddress ? `, ${trip.schoolAddress}` : ''}`;
+                        ? `${trip.schoolPickupAddress || trip.address}${trip.schoolPickupEircode || trip.eircode ? `, ${trip.schoolPickupEircode || trip.eircode}` : ''}`
+                        : `${trip.homePickupAddress || trip.schoolAddress || trip.school}${trip.homePickupEircode || trip.schoolEircode ? `, ${trip.homePickupEircode || trip.schoolEircode}` : ''}`;
                     const routeTo =
                       leg === 'school'
-                        ? `${trip.school}${trip.schoolAddress ? `, ${trip.schoolAddress}` : ''}`
-                        : `${trip.address}, ${trip.eircode}`;
+                        ? `${trip.schoolDestinationAddress || trip.schoolAddress || trip.school}${trip.schoolDestinationEircode || trip.schoolEircode ? `, ${trip.schoolDestinationEircode || trip.schoolEircode}` : ''}`
+                        : `${trip.homeDestinationAddress || trip.address}${trip.homeDestinationEircode || trip.eircode ? `, ${trip.homeDestinationEircode || trip.eircode}` : ''}`;
                     return (
                       <section
                         key={leg}
-                        className="rounded-xl border border-[#e7eaf0] bg-white/85 p-3"
+                        className="overflow-hidden rounded-xl border border-[#dfe4ec] bg-white/90"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-heading text-sm font-bold text-[#202A44]">
+                        <div
+                          className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 ${leg === 'school' ? 'bg-[#FFE66D] text-[#202A44]' : 'bg-[#19C3C8] text-[#202A44]'}`}
+                        >
+                          <span className="font-heading text-sm font-black">
                             {directionStyle[leg].label}
                           </span>
-                          <span className="rounded-full bg-[#f3f5f7] px-2.5 py-1 text-[11px] font-extrabold capitalize text-[#526078]">
+                          <span className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-extrabold capitalize text-[#202A44]">
                             {(legStatus || 'awaiting').replaceAll('_', ' ')}
                           </span>
                         </div>
-                        <div className="mt-2 grid gap-2 text-xs text-[#526078] sm:grid-cols-2">
+                        <div className="grid gap-3 p-3 text-xs text-[#526078] sm:grid-cols-2">
                           <p className="flex items-center gap-1.5 font-bold">
                             <CalendarDays className="size-3.5 shrink-0 text-[#6C4BD3]" />
                             {formatTripDate(trip.serviceDate)}
@@ -3340,106 +3433,126 @@ function DriverDashboard({
                             <Clock3 className="size-3.5 shrink-0 text-[#FF6B2C]" />
                             Pickup at {formatClockTime(pickupTime)}
                           </p>
-                          <p className="text-wrap-safe flex items-start gap-1.5 sm:col-span-2">
+                          <div className="text-wrap-safe flex items-start gap-1.5 rounded-lg bg-[#f8f9fc] p-2 sm:col-span-2">
                             <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#19C3C8]" />
-                            <span>
-                              {routeFrom} → {routeTo}
-                            </span>
+                            <div className="min-w-0">
+                              <p>
+                                <strong className="text-[#202A44]">
+                                  From:
+                                </strong>{' '}
+                                {routeFrom}
+                              </p>
+                              <p className="mt-1">
+                                <strong className="text-[#202A44]">To:</strong>{' '}
+                                {routeTo}
+                              </p>
+                            </div>
+                          </div>
+                          <p className="text-wrap-safe flex items-center gap-1.5 font-bold sm:col-span-2">
+                            <CarFront className="size-3.5 shrink-0 text-[#FF6B2C]" />
+                            Driver: {assignedDriver || 'Awaiting assignment'}
+                            {isMine
+                              ? ' · Assigned to you'
+                              : assignedDriver
+                                ? ' · Managed by this driver'
+                                : ' · Assignment pending'}
                           </p>
                         </div>
                         {transferTo && transferBy && (
-                          <p className="mt-2 rounded-lg bg-[#f0edff] px-2.5 py-2 text-xs font-bold leading-5 text-[#5a43b5]">
+                          <p className="mx-3 mb-3 rounded-lg bg-[#f0edff] px-2.5 py-2 text-xs font-bold leading-5 text-[#5a43b5]">
                             Trip transferred to {transferTo} by {transferBy}
                             {transferAt
                               ? ` · ${formatDateTime(transferAt)}`
                               : ''}
                           </p>
                         )}
-                        <div className="mt-3 grid gap-2 border-t border-[#e7eaf0] pt-3">
-                          {legStatus === 'awaiting' && (
-                            <div className="grid grid-cols-2 gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void updateTrip(
-                                    trip.id,
-                                    { status: 'accepted' },
-                                    `${directionStyle[leg].short} trip accepted.`,
-                                    leg,
-                                  )
-                                }
-                                className="action-btn min-h-11 justify-center bg-[#2f6d3a] text-white"
-                              >
-                                <Check className="size-4" /> Accept
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void updateTrip(
-                                    trip.id,
-                                    { status: 'declined' },
-                                    `${directionStyle[leg].short} trip declined.`,
-                                    leg,
-                                  )
-                                }
-                                className="action-btn min-h-11 justify-center border border-[#e6a79e] bg-white text-[#a94335]"
-                              >
-                                <X className="size-4" /> Decline
-                              </button>
-                            </div>
-                          )}
-                          {['awaiting', 'accepted', 'declined'].includes(
-                            legStatus ?? '',
-                          ) && (
-                            <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                              <select
-                                aria-label={`New driver for ${directionStyle[leg].short}`}
-                                value={transferTargets[transferKey] ?? ''}
-                                disabled={!replacementDrivers.length}
-                                onChange={(event) =>
-                                  setTransferTargets((current) => ({
-                                    ...current,
-                                    [transferKey]:
-                                      Number(event.target.value) || undefined,
-                                  }))
-                                }
-                                className="form-control min-w-0 w-full"
-                              >
-                                <option value="">
-                                  {replacementDrivers.length
-                                    ? 'Choose new driver'
-                                    : 'No other driver available'}
-                                </option>
-                                {replacementDrivers.map((driver) => (
-                                  <option key={driver.id} value={driver.id}>
-                                    {driverLabel(driver)}
+                        {isMine && (
+                          <div className="grid gap-2 border-t border-[#e7eaf0] p-3">
+                            {legStatus === 'awaiting' && (
+                              <div className="grid grid-cols-2 gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void updateTrip(
+                                      trip.id,
+                                      { status: 'accepted' },
+                                      `${directionStyle[leg].short} trip accepted.`,
+                                      leg,
+                                    )
+                                  }
+                                  className="action-btn min-h-11 justify-center bg-[#2f6d3a] text-white"
+                                >
+                                  <Check className="size-4" /> Accept
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void updateTrip(
+                                      trip.id,
+                                      { status: 'declined' },
+                                      `${directionStyle[leg].short} trip declined.`,
+                                      leg,
+                                    )
+                                  }
+                                  className="action-btn min-h-11 justify-center border border-[#e6a79e] bg-white text-[#a94335]"
+                                >
+                                  <X className="size-4" /> Decline
+                                </button>
+                              </div>
+                            )}
+                            {['awaiting', 'accepted', 'declined'].includes(
+                              legStatus ?? '',
+                            ) && (
+                              <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                                <select
+                                  aria-label={`New driver for ${directionStyle[leg].short}`}
+                                  value={transferTargets[transferKey] ?? ''}
+                                  disabled={!replacementDrivers.length}
+                                  onChange={(event) =>
+                                    setTransferTargets((current) => ({
+                                      ...current,
+                                      [transferKey]:
+                                        Number(event.target.value) || undefined,
+                                    }))
+                                  }
+                                  className="form-control min-w-0 w-full"
+                                >
+                                  <option value="">
+                                    {replacementDrivers.length
+                                      ? 'Choose new driver'
+                                      : 'No other driver available'}
                                   </option>
-                                ))}
-                              </select>
-                              <button
-                                type="button"
-                                disabled={!selectedReplacement}
-                                onClick={() => {
-                                  if (!selectedReplacement) return;
-                                  void updateTrip(
-                                    trip.id,
-                                    {
-                                      status: 'transferred',
-                                      driver: selectedReplacement.fullName,
-                                    },
-                                    `Trip transferred to ${selectedReplacement.fullName}.`,
-                                    leg,
-                                    selectedReplacement.id,
-                                    'transfer',
-                                  );
-                                }}
-                                className="action-btn min-h-11 justify-center border border-[#ded5bd] bg-white disabled:cursor-not-allowed disabled:opacity-45"
-                              >
-                                <ArrowRightLeft className="size-4" /> Transfer
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                                  {replacementDrivers.map((driver) => (
+                                    <option key={driver.id} value={driver.id}>
+                                      {driverLabel(driver)}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={!selectedReplacement}
+                                  onClick={() => {
+                                    if (!selectedReplacement) return;
+                                    void updateTrip(
+                                      trip.id,
+                                      {
+                                        status: 'transferred',
+                                        driver: selectedReplacement.fullName,
+                                      },
+                                      `Trip transferred to ${selectedReplacement.fullName}.`,
+                                      leg,
+                                      selectedReplacement.id,
+                                      'transfer',
+                                    );
+                                  }}
+                                  className="action-btn min-h-11 justify-center border border-[#ded5bd] bg-white disabled:cursor-not-allowed disabled:opacity-45"
+                                >
+                                  <ArrowRightLeft className="size-4" /> Transfer
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </section>
                     );
                   })}
@@ -3514,6 +3627,7 @@ function AdminSchoolsPage({
             selectedSchool ? `Edit ${selectedSchool.name}` : 'Add a school'
           }
           subtitle="New bookings use the saved fare; historical fees stay unchanged."
+          tone="orange"
         />
         <Field label="Choose a school to edit or add a new one">
           <select
@@ -3613,28 +3727,29 @@ function AdminSchoolsPage({
         <CardHeading
           title="School directory"
           subtitle={`${catalog.schools.length} active ${catalog.schools.length === 1 ? 'location' : 'locations'}`}
+          tone="aqua"
         />
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           {catalog.schools.map((school) => (
             <article
               key={school.id}
-              className="rounded-2xl border border-[#eadfbd] bg-white/75 p-4"
+              className="overflow-hidden rounded-2xl border border-[#bee4e6] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
             >
-              <div className="flex items-start gap-3">
-                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#e4f1d5] text-[#2f6d3a]">
+              <div className="flex items-start gap-3 bg-[#19C3C8] p-4 text-[#202A44]">
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#202A44]">
                   <School className="size-5" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
                   <h2 className="text-wrap-safe font-heading text-lg font-black">
                     {school.name}
                   </h2>
-                  <p className="text-wrap-safe mt-1 text-sm text-muted-foreground">
+                  <p className="text-wrap-safe mt-1 text-sm text-[#202A44]/75">
                     {school.address || 'Address not added'}
                     {school.eircode ? ` · ${school.eircode}` : ''}
                   </p>
                 </div>
               </div>
-              <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-[#fffaf0]/80 p-3 text-sm">
+              <dl className="grid grid-cols-2 gap-3 p-4 text-sm">
                 <div>
                   <dt className="text-xs font-bold text-muted-foreground">
                     Hours
@@ -3726,6 +3841,7 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
           title="User accounts"
           subtitle="The main administrator account is protected from this list."
           badge={`${accounts.filter((account) => account.role !== 'admin').length} accounts`}
+          tone="purple"
         />
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           {accounts
@@ -3733,17 +3849,17 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
             .map((account) => (
               <article
                 key={account.id}
-                className="rounded-2xl border border-[#eadfbd] bg-[#fffcf5]/90 p-4"
+                className="overflow-hidden rounded-2xl border border-[#ddd5f1] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 bg-[#6C4BD3] p-4 text-white">
                   <div className="min-w-0">
-                    <h2 className="text-wrap-safe font-heading text-base font-black">
+                    <h2 className="text-wrap-safe font-heading text-base font-black text-white">
                       {account.fullName}
                     </h2>
-                    <p className="text-wrap-safe text-sm text-muted-foreground">
+                    <p className="text-wrap-safe text-sm text-white/75">
                       {account.email}
                     </p>
-                    <p className="text-wrap-safe mt-1 text-xs text-muted-foreground">
+                    <p className="text-wrap-safe mt-1 text-xs text-white/75">
                       {account.phone || 'No phone'} ·{' '}
                       {account.address || 'No address'} {account.eircode || ''}
                     </p>
@@ -3752,7 +3868,7 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
                     {account.active ? account.role : 'inactive'}
                   </span>
                 </div>
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <div className="flex flex-col gap-2 p-4 sm:flex-row">
                   <select
                     aria-label={`Change role for ${account.fullName}`}
                     value={account.role}
@@ -3848,15 +3964,12 @@ function AdminDashboard({
         subtitle="Approve new accounts and monitor every trip without changing driver decisions."
       />
       <Card className="mb-5 border-[#dfbd49]/60 bg-white/75 backdrop-blur-xl">
-        <div className="flex items-start justify-between gap-4">
-          <CardHeading
-            title="Signup approvals"
-            subtitle="Only approved users can enter their assigned workspace."
-          />
-          <span className="rounded-full bg-[#fff1bd] px-3 py-1 text-sm font-bold text-[#765700]">
-            {signups.length} pending
-          </span>
-        </div>
+        <CardHeading
+          title="Signup approvals"
+          subtitle="Only approved users can enter their assigned workspace."
+          badge={`${signups.length} pending`}
+          tone="yellow"
+        />
         {signups.length ? (
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
             {signups.map((signup) => (
@@ -3908,6 +4021,7 @@ function AdminDashboard({
           <CardHeading
             title="Trip operations"
             subtitle="All schools and booking statuses"
+            tone="ink"
           />
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <button
@@ -3998,21 +4112,20 @@ function AdminDashboard({
 
 function AdminTripCard({ trip }: { trip: Trip }) {
   return (
-    <article className="rounded-2xl border border-[#eee4cd] bg-white/80 p-4">
-      <div className="flex items-start justify-between gap-3">
+    <article className="overflow-hidden rounded-2xl border border-[#d6dce7] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.08)]">
+      <div className="flex items-start justify-between gap-3 bg-[#202A44] px-4 py-3 text-white">
         <div className="min-w-0">
-          <p className="text-wrap-safe text-sm font-black">
-            {formatTripDate(trip.serviceDate)} ·{' '}
-            {formatClockTime(trip.time)}
+          <p className="text-wrap-safe text-sm font-black text-white">
+            {formatTripDate(trip.serviceDate)} · {formatClockTime(trip.time)}
           </p>
-          <p className="text-wrap-safe mt-1 text-xs text-muted-foreground">
+          <p className="text-wrap-safe mt-1 text-xs text-white/70">
             {trip.school}
           </p>
         </div>
         <Status status={trip.status} />
       </div>
-      <div className="mt-3 grid gap-3 rounded-xl bg-[#fffaf0]/80 p-3 text-sm">
-        <div>
+      <div className="grid gap-3 p-4 text-sm sm:grid-cols-2">
+        <div className="rounded-xl bg-[#f4f1ff] p-3">
           <p className="text-xs font-bold uppercase text-muted-foreground">
             Family
           </p>
@@ -4021,13 +4134,20 @@ function AdminTripCard({ trip }: { trip: Trip }) {
             {trip.children.join(', ')}
           </p>
         </div>
-        <div>
+        <div className="rounded-xl bg-[#e9f8f8] p-3">
           <p className="text-xs font-bold uppercase text-muted-foreground">
-            Driver
+            Drivers
           </p>
-          <p className="text-wrap-safe font-black">{trip.driver}</p>
+          <p className="text-wrap-safe font-black">
+            {trip.schoolDriver || trip.homeDriver || trip.driver}
+          </p>
+          {trip.direction === 'both' && trip.homeDriver && (
+            <p className="text-wrap-safe mt-1 text-xs text-muted-foreground">
+              Home: {trip.homeDriver}
+            </p>
+          )}
         </div>
-        <div className="flex items-center justify-between gap-3 border-t border-[#eadfbd] pt-3">
+        <div className="flex items-center justify-between gap-3 border-t border-[#eadfbd] pt-3 sm:col-span-2">
           <strong>{euro.format(trip.total)}</strong>
           <span className="text-xs font-bold text-muted-foreground">
             Read only
@@ -4282,19 +4402,34 @@ function CardHeading({
   title,
   subtitle,
   badge,
+  tone = 'ink',
 }: {
   title: string;
   subtitle: string;
   badge?: string;
+  tone?: 'ink' | 'purple' | 'aqua' | 'orange' | 'yellow';
 }) {
+  const tones = {
+    ink: 'bg-[#202A44] text-white',
+    purple: 'bg-[#6C4BD3] text-white',
+    aqua: 'bg-[#19C3C8] text-[#202A44]',
+    orange: 'bg-[#FF6B2C] text-[#202A44]',
+    yellow: 'bg-[#FFE66D] text-[#202A44]',
+  };
+  const mutedText =
+    tone === 'ink' || tone === 'purple' ? 'text-white/75' : 'text-[#202A44]/75';
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
+    <div
+      className={`flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-xl px-3.5 py-3 sm:px-4 ${tones[tone]}`}
+    >
       <div className="min-w-0 flex-1">
-        <h2 className="font-heading text-lg font-bold">{title}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+        <h2 className="text-wrap-safe font-heading text-lg font-bold">
+          {title}
+        </h2>
+        <p className={`mt-1 text-sm ${mutedText}`}>{subtitle}</p>
       </div>
       {badge && (
-        <span className="whitespace-nowrap rounded-full bg-[#fff3c2] px-3 py-1 text-xs font-bold text-[#765700]">
+        <span className="whitespace-nowrap rounded-full bg-white/90 px-3 py-1 text-xs font-black text-[#202A44] shadow-sm">
           {badge}
         </span>
       )}
@@ -4369,6 +4504,16 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
     leg === 'school' ? trip.schoolTransferBy : trip.homeTransferBy;
   const transferAt =
     leg === 'school' ? trip.schoolTransferAt : trip.homeTransferAt;
+  const pickupTime =
+    leg === 'school' ? trip.time : trip.returnTime || trip.time;
+  const routeFrom =
+    leg === 'school'
+      ? `${trip.schoolPickupAddress || trip.address}${trip.schoolPickupEircode || trip.eircode ? `, ${trip.schoolPickupEircode || trip.eircode}` : ''}`
+      : `${trip.homePickupAddress || trip.schoolAddress || trip.school}${trip.homePickupEircode || trip.schoolEircode ? `, ${trip.homePickupEircode || trip.schoolEircode}` : ''}`;
+  const routeTo =
+    leg === 'school'
+      ? `${trip.schoolDestinationAddress || trip.schoolAddress || trip.school}${trip.schoolDestinationEircode || trip.schoolEircode ? `, ${trip.schoolDestinationEircode || trip.schoolEircode}` : ''}`
+      : `${trip.homeDestinationAddress || trip.address}${trip.homeDestinationEircode || trip.eircode ? `, ${trip.homeDestinationEircode || trip.eircode}` : ''}`;
   const statusDetails: Record<string, { label: string; className: string }> = {
     awaiting: {
       label: 'Awaiting approval',
@@ -4409,12 +4554,20 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
           {detail.label}
         </span>
       </div>
+      <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-[#202A44]">
+        <Clock3 className="size-3.5 shrink-0" aria-hidden="true" />
+        Pickup at {formatClockTime(pickupTime)}
+      </p>
+      <div className="text-wrap-safe mt-2 flex items-start gap-1.5 text-xs leading-5 text-[#526078]">
+        <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        <span>
+          {routeFrom} → {routeTo}
+        </span>
+      </div>
       {transferTo && transferBy && (
         <p className="mt-2 text-xs font-bold leading-5 text-[#6C4BD3]">
           Trip transferred to {transferTo} by {transferBy}
-          {transferAt
-            ? ` · ${formatDateTime(transferAt)}`
-            : ''}
+          {transferAt ? ` · ${formatDateTime(transferAt)}` : ''}
         </p>
       )}
     </div>
@@ -4422,26 +4575,25 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
 }
 function TripMini({ trip }: { trip: Trip }) {
   return (
-    <article className="rounded-2xl border border-[#eee4cd] bg-[#fffcf5] p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <article className="overflow-hidden rounded-2xl border border-[#d6dce7] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.08)]">
+      <div className="flex flex-wrap items-start justify-between gap-2 bg-[#6C4BD3] px-4 py-3 text-white">
         <div className="min-w-0">
-          <p className="text-sm font-black">
-            {formatTripDate(trip.serviceDate)} ·{' '}
-            {formatClockTime(trip.time)}
+          <p className="text-sm font-black text-white">
+            {formatTripDate(trip.serviceDate)} · {formatClockTime(trip.time)}
           </p>
-          <p className="text-wrap-safe mt-1 text-xs text-muted-foreground">
+          <p className="text-wrap-safe mt-1 text-xs text-white/75">
             {trip.school}
           </p>
         </div>
         <Status status={trip.status} />
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 px-4 pt-4">
         <DirectionBadge direction={trip.direction} />
         <span className="text-wrap-safe inline-flex min-h-7 items-center rounded-full bg-muted px-2.5 text-xs font-bold">
           {trip.children.join(' & ')}
         </span>
       </div>
-      <div className="mt-3 grid gap-2 border-t border-[#eee6d4] pt-3 sm:grid-cols-2">
+      <div className="mt-3 grid gap-2 border-t border-[#eee6d4] p-4 pt-3 sm:grid-cols-2">
         {trip.direction !== 'home' && (
           <TripLegSummary trip={trip} leg="school" />
         )}
