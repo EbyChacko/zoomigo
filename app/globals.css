@@ -338,6 +338,35 @@ article.rounded-2xl.border {
   backdrop-filter: blur(24px) saturate(135%);
 }
 
+@media (min-width: 1024px) {
+  .collapsed-sidebar-item {
+    transition:
+      width 200ms ease-out,
+      margin-left 200ms ease-out,
+      padding-left 200ms ease-out,
+      color 160ms ease-out,
+      background 200ms ease-out;
+  }
+
+  .collapsed-sidebar-item:hover,
+  .collapsed-sidebar-item:focus-visible {
+    z-index: 20;
+    width: 252px;
+    margin-left: -12px;
+    padding-left: 27px;
+    border-color: transparent;
+    border-radius: 0 12px 12px 0;
+    box-shadow: none;
+    background: linear-gradient(
+      90deg,
+      transparent 0 72px,
+      rgb(32 42 68 / 88%) 72px 100%
+    ) !important;
+    color: white !important;
+    backdrop-filter: blur(24px) saturate(135%);
+  }
+}
+
 .utility-glass {
   background: rgb(255 255 255 / 52%) !important;
   backdrop-filter: blur(18px) saturate(130%);

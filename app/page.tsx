@@ -1480,7 +1480,7 @@ function Sidebar({
                       onNavigate(section);
                       onClose();
                     }}
-                    className={`group/sidebar-item relative z-0 flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-bold lg:px-[15px] ${collapsed ? 'lg:w-12 lg:overflow-hidden lg:transition-[width,background-color,color,box-shadow] lg:duration-200 lg:ease-out lg:hover:z-20 lg:hover:w-[240px] lg:focus-visible:z-20 lg:focus-visible:w-[240px]' : 'transition-colors'} ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
+                    className={`group/sidebar-item relative z-0 flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-bold lg:px-[15px] ${collapsed ? 'collapsed-sidebar-item lg:w-12 lg:overflow-hidden' : 'transition-colors'} ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
                   >
                     <Icon aria-hidden="true" className="size-[18px] shrink-0" />
                     <span
@@ -1505,7 +1505,7 @@ function Sidebar({
             window.location.reload();
           }}
           aria-label="Sign out"
-          className={`group/sidebar-item relative z-0 mt-auto flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white hover:bg-white/20 lg:px-[15px] ${collapsed ? 'lg:w-12 lg:justify-start lg:overflow-hidden lg:transition-[width,background-color] lg:duration-200 lg:ease-out lg:hover:z-20 lg:hover:w-[240px] lg:focus-visible:z-20 lg:focus-visible:w-[240px]' : 'justify-center transition-colors'}`}
+          className={`group/sidebar-item relative z-0 mt-auto flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl border border-white/20 bg-white/10 px-3 text-sm font-bold text-white hover:bg-white/20 lg:px-[15px] ${collapsed ? 'collapsed-sidebar-item lg:w-12 lg:justify-start lg:overflow-hidden' : 'justify-center transition-colors'}`}
         >
           <LogOut aria-hidden="true" className="size-[18px] shrink-0" />
           <span
