@@ -1165,6 +1165,38 @@ const dublinDateKey = () =>
     timeZone: 'Europe/Dublin',
   }).format(new Date());
 
+const dublinDateTime = (value: number | Date = Date.now()) => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(value));
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return {
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+    time: `${get('hour')}:${get('minute')}`,
+  };
+};
+
+const isUpcomingTripLeg = (
+  trip: Trip,
+  leg: 'school' | 'home',
+  current: ReturnType<typeof dublinDateTime>,
+) => {
+  const pickupTime =
+    leg === 'school' ? trip.time : trip.returnTime || trip.time;
+  return Boolean(
+    trip.serviceDate &&
+      (trip.serviceDate > current.date ||
+        (trip.serviceDate === current.date && pickupTime > current.time)),
+  );
+};
+
 function buildUtilityRailItems(
   role: Role,
   trips: Trip[],
@@ -3104,13 +3136,24 @@ function DriverDashboard({
   const [transferTargets, setTransferTargets] = useState<
     Record<string, number | undefined>
   >({});
+  const [currentMinute, setCurrentMinute] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setCurrentMinute(Date.now()),
+      30_000,
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+  const currentDublinTime = dublinDateTime(currentMinute);
   const driverTrips = trips.filter((trip) => trip.schoolMine || trip.homeMine);
   const active = driverTrips.filter(
     (trip) =>
       (trip.schoolMine &&
-        ['awaiting', 'accepted'].includes(trip.schoolStatus ?? '')) ||
+        ['awaiting', 'accepted'].includes(trip.schoolStatus ?? '') &&
+        isUpcomingTripLeg(trip, 'school', currentDublinTime)) ||
       (trip.homeMine &&
-        ['awaiting', 'accepted'].includes(trip.homeStatus ?? '')),
+        ['awaiting', 'accepted'].includes(trip.homeStatus ?? '') &&
+        isUpcomingTripLeg(trip, 'home', currentDublinTime)),
   );
   const due = fees.fees
     .filter((fee) => ['due', 'part_paid'].includes(fee.status))
@@ -3209,7 +3252,8 @@ function DriverDashboard({
               <div className="grid gap-3 px-4 pb-4 pt-3 xl:grid-cols-2">
                 {(['school', 'home'] as const)
                   .filter((leg) =>
-                    leg === 'school' ? trip.schoolMine : trip.homeMine,
+                    (leg === 'school' ? trip.schoolMine : trip.homeMine) &&
+                    isUpcomingTripLeg(trip, leg, currentDublinTime),
                   )
                   .map((leg) => {
                     const legStatus =
