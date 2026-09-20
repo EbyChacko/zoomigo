@@ -2286,40 +2286,56 @@ function FeesDashboard({
               disabled={!onSelect}
               aria-pressed={onSelect ? selectedId === record.id : undefined}
               onClick={() => onSelect?.(record)}
-              className={`grid min-h-14 w-full gap-2 rounded-2xl border p-3 text-left transition-colors sm:items-center sm:gap-5 ${selectedId === record.id ? 'border-[#6C4BD3] bg-[#f0edff] ring-2 ring-[#6C4BD3]/20' : 'border-[#e8dfc9] bg-white/65'} ${onSelect ? 'hover:border-[#6C4BD3]/60 hover:bg-white/90' : 'cursor-default'} ${dueOnly ? 'sm:grid-cols-[minmax(0,1fr)_auto_auto]' : 'sm:grid-cols-[minmax(0,1fr)_repeat(3,auto)]'}`}
+              className={`min-h-14 w-full rounded-2xl border p-3.5 text-left transition-colors ${selectedId === record.id ? 'border-[#6C4BD3] bg-[#f0edff] ring-2 ring-[#6C4BD3]/20' : 'border-[#e8dfc9] bg-white/65'} ${onSelect ? 'hover:border-[#6C4BD3]/60 hover:bg-white/90' : 'cursor-default'}`}
             >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-black">{record.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {record.trips} {record.trips === 1 ? 'trip' : 'trips'}
-                </p>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-wrap-safe text-sm font-black text-[#202A44]">
+                    {record.name}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {record.trips} {record.trips === 1 ? 'trip' : 'trips'}
+                  </p>
+                </div>
+                {onSelect && (
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={`size-5 shrink-0 text-[#6C4BD3] transition-transform ${selectedId === record.id ? 'rotate-90' : ''}`}
+                  />
+                )}
               </div>
-              {!dueOnly && (
-                <>
-                  <p className="text-xs">
-                    <span className="text-muted-foreground">Charged </span>
-                    <strong>{euro.format(record.charged)}</strong>
-                  </p>
-                  <p className="text-xs">
-                    <span className="text-muted-foreground">Paid </span>
-                    <strong className="text-[#2f6d3a]">
-                      {euro.format(record.paid)}
-                    </strong>
-                  </p>
-                </>
-              )}
-              <p className="text-xs">
-                <span className="text-muted-foreground">Due </span>
-                <strong className="text-[#FF6B2C]">
-                  {euro.format(record.due)}
-                </strong>
-              </p>
-              {onSelect && (
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-4 text-[#6C4BD3]"
-                />
-              )}
+              <div
+                className={`mt-3 grid gap-2 border-t border-[#e8dfc9] pt-3 ${dueOnly ? 'grid-cols-1' : 'grid-cols-3'}`}
+              >
+                {!dueOnly && (
+                  <>
+                    <div className="min-w-0 rounded-xl bg-white/65 px-2.5 py-2">
+                      <span className="block text-[10px] font-black uppercase tracking-wide text-muted-foreground">
+                        Charged
+                      </span>
+                      <strong className="mt-1 block whitespace-nowrap text-[13px] text-[#202A44] sm:text-sm">
+                        {euro.format(record.charged)}
+                      </strong>
+                    </div>
+                    <div className="min-w-0 rounded-xl bg-[#edf7e7] px-2.5 py-2">
+                      <span className="block text-[10px] font-black uppercase tracking-wide text-[#52714d]">
+                        Paid
+                      </span>
+                      <strong className="mt-1 block whitespace-nowrap text-[13px] text-[#2f6d3a] sm:text-sm">
+                        {euro.format(record.paid)}
+                      </strong>
+                    </div>
+                  </>
+                )}
+                <div className="min-w-0 rounded-xl bg-[#fff1e9] px-2.5 py-2">
+                  <span className="block text-[10px] font-black uppercase tracking-wide text-[#a14a27]">
+                    Due
+                  </span>
+                  <strong className="mt-1 block whitespace-nowrap text-[13px] text-[#FF6B2C] sm:text-sm">
+                    {euro.format(record.due)}
+                  </strong>
+                </div>
+              </div>
             </button>
           ))
         ) : (
@@ -2532,23 +2548,31 @@ function FeesDashboard({
                     </p>
                   </div>
                   <div
-                    className={`grid gap-3 text-right text-xs ${mode === 'parent' ? 'grid-cols-1' : 'grid-cols-3'}`}
+                    className={`grid w-full gap-2 border-t border-[#e8dfc9] pt-3 text-left text-xs lg:w-auto lg:gap-3 lg:border-0 lg:pt-0 lg:text-right ${mode === 'parent' ? 'grid-cols-1' : 'grid-cols-3'}`}
                   >
-                    <div>
-                      <span className="text-muted-foreground">Fee</span>
-                      <p className="font-black">{euro.format(fee.amount)}</p>
+                    <div className="min-w-0 rounded-xl bg-white/70 p-2 lg:bg-transparent lg:p-0">
+                      <span className="block text-[10px] font-black uppercase tracking-wide text-muted-foreground lg:text-xs lg:font-normal lg:normal-case lg:tracking-normal">
+                        Fee
+                      </span>
+                      <p className="whitespace-nowrap font-black">
+                        {euro.format(fee.amount)}
+                      </p>
                     </div>
                     {mode !== 'parent' && (
                       <>
-                        <div>
-                          <span className="text-muted-foreground">Paid</span>
-                          <p className="font-black text-[#2f6d3a]">
+                        <div className="min-w-0 rounded-xl bg-[#edf7e7] p-2 lg:bg-transparent lg:p-0">
+                          <span className="block text-[10px] font-black uppercase tracking-wide text-[#52714d] lg:text-xs lg:font-normal lg:normal-case lg:tracking-normal lg:text-muted-foreground">
+                            Paid
+                          </span>
+                          <p className="whitespace-nowrap font-black text-[#2f6d3a]">
                             {euro.format(fee.paid)}
                           </p>
                         </div>
-                        <div>
-                          <span className="text-muted-foreground">Due</span>
-                          <p className="font-black text-[#FF6B2C]">
+                        <div className="min-w-0 rounded-xl bg-[#fff1e9] p-2 lg:bg-transparent lg:p-0">
+                          <span className="block text-[10px] font-black uppercase tracking-wide text-[#a14a27] lg:text-xs lg:font-normal lg:normal-case lg:tracking-normal lg:text-muted-foreground">
+                            Due
+                          </span>
+                          <p className="whitespace-nowrap font-black text-[#FF6B2C]">
                             {euro.format(fee.balance)}
                           </p>
                         </div>
