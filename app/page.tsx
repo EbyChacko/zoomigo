@@ -1706,7 +1706,6 @@ function ChildrenDashboard({
                 ? 'Update the saved details below. Leave the photo field empty to keep the current photo.'
                 : 'Fields marked with * are required. Photos can be JPG, PNG or WebP up to 4 MB.'
             }
-            tone="purple"
           />
           <form
             key={editingChild?.id ?? 'new-student'}
@@ -2076,7 +2075,6 @@ function AdminBalanceOverview({ data }: { data: FeeData }) {
           title="Outstanding by parent and driver"
           subtitle="Only driver-approved trip directions are included."
           badge={`${balances.filter((balance) => balance.due > 0).length} pending`}
-          tone="orange"
         />
         <div className="mt-4 space-y-3">
           {balances.map((balance) => (
@@ -2287,7 +2285,6 @@ function FeesDashboard({
         title={title}
         subtitle="Combined totals from every approved one-way trip."
         badge={`${records.length} ${records.length === 1 ? 'account' : 'accounts'}`}
-        tone={mode === 'parent' ? 'purple' : 'aqua'}
       />
       <div className="mt-3 space-y-2">
         {records.length ? (
@@ -2469,7 +2466,6 @@ function FeesDashboard({
           <CardHeading
             title="Receive fees"
             subtitle="Record one payment and Zoomigo will apply it to the oldest outstanding trips first."
-            tone="aqua"
           />
           <form
             onSubmit={recordReceipt}
@@ -2534,7 +2530,6 @@ function FeesDashboard({
           }
           subtitle="One fee is created for each driver-approved trip direction."
           badge={`${displayedFees.length} records`}
-          tone="ink"
         />
         <div className="mt-4 space-y-3">
           {displayedFees.length ? (
@@ -2613,7 +2608,6 @@ function FeesDashboard({
                 : 'Payment history'
           }
           subtitle="A timestamped record shared with the parent and receiving driver."
-          tone="purple"
         />
         <div className="mt-4 divide-y divide-border">
           {paymentReceipts.length ? (
@@ -2844,7 +2838,6 @@ function ParentDashboard({
           <CardHeading
             title="Choose a day"
             subtitle="Tap a date to book a school run."
-            tone="yellow"
             badge={
               selectedDate
                 ? new Intl.DateTimeFormat('en-IE', {
@@ -3162,7 +3155,6 @@ function ParentDashboard({
         <CardHeading
           title="My upcoming trips"
           subtitle="Driver and payment details update here automatically."
-          tone="purple"
           badge={`${upcomingTrips.length} upcoming`}
         />
         <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -3284,7 +3276,6 @@ function DriverDashboard({
           title="Trip requests & upcoming route"
           subtitle="New requests appear in your Zoomigo inbox."
           badge={`${active.length} active`}
-          tone="ink"
         />
         <div className="mt-4 space-y-3">
           {active.map((trip) => (
@@ -3627,7 +3618,6 @@ function AdminSchoolsPage({
             selectedSchool ? `Edit ${selectedSchool.name}` : 'Add a school'
           }
           subtitle="New bookings use the saved fare; historical fees stay unchanged."
-          tone="orange"
         />
         <Field label="Choose a school to edit or add a new one">
           <select
@@ -3727,7 +3717,6 @@ function AdminSchoolsPage({
         <CardHeading
           title="School directory"
           subtitle={`${catalog.schools.length} active ${catalog.schools.length === 1 ? 'location' : 'locations'}`}
-          tone="aqua"
         />
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           {catalog.schools.map((school) => (
@@ -3841,7 +3830,6 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
           title="User accounts"
           subtitle="The main administrator account is protected from this list."
           badge={`${accounts.filter((account) => account.role !== 'admin').length} accounts`}
-          tone="purple"
         />
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           {accounts
@@ -3968,7 +3956,6 @@ function AdminDashboard({
           title="Signup approvals"
           subtitle="Only approved users can enter their assigned workspace."
           badge={`${signups.length} pending`}
-          tone="yellow"
         />
         {signups.length ? (
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
@@ -4021,7 +4008,6 @@ function AdminDashboard({
           <CardHeading
             title="Trip operations"
             subtitle="All schools and booking statuses"
-            tone="ink"
           />
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <button
@@ -4402,34 +4388,19 @@ function CardHeading({
   title,
   subtitle,
   badge,
-  tone = 'ink',
 }: {
   title: string;
   subtitle: string;
   badge?: string;
-  tone?: 'ink' | 'purple' | 'aqua' | 'orange' | 'yellow';
 }) {
-  const tones = {
-    ink: 'bg-[#202A44] text-white',
-    purple: 'bg-[#6C4BD3] text-white',
-    aqua: 'bg-[#19C3C8] text-[#202A44]',
-    orange: 'bg-[#FF6B2C] text-[#202A44]',
-    yellow: 'bg-[#FFE66D] text-[#202A44]',
-  };
-  const mutedText =
-    tone === 'ink' || tone === 'purple' ? 'text-white/75' : 'text-[#202A44]/75';
   return (
-    <div
-      className={`flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-xl px-3.5 py-3 sm:px-4 ${tones[tone]}`}
-    >
+    <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
-        <h2 className="text-wrap-safe font-heading text-lg font-bold">
-          {title}
-        </h2>
-        <p className={`mt-1 text-sm ${mutedText}`}>{subtitle}</p>
+        <h2 className="font-heading text-lg font-bold">{title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
       </div>
       {badge && (
-        <span className="whitespace-nowrap rounded-full bg-white/90 px-3 py-1 text-xs font-black text-[#202A44] shadow-sm">
+        <span className="whitespace-nowrap rounded-full bg-[#fff3c2] px-3 py-1 text-xs font-bold text-[#765700]">
           {badge}
         </span>
       )}
