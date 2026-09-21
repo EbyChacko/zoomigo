@@ -189,19 +189,19 @@ export async function POST(request: Request) {
     const requestedLegs =
       direction === 'both' ? ['school', 'home'] : [direction];
     const duplicate = await env.DB.prepare(
-      `SELECT tl.direction FROM trip_children tc
+      `SELECT t.id FROM trip_children tc
        JOIN trips t ON t.id=tc.trip_id
        JOIN trip_legs tl ON tl.trip_id=t.id
        WHERE tc.child_id=? AND t.service_date=?
-       AND tl.status NOT IN ('declined','cancelled') AND tl.direction IN (${requestedLegs.map(() => '?').join(',')})
+       AND tl.status NOT IN ('declined','cancelled')
        LIMIT 1`,
     )
-      .bind(child.id, serviceDate, ...requestedLegs)
-      .first<{ direction: string }>();
+      .bind(child.id, serviceDate)
+      .first<{ id: number }>();
     if (duplicate)
       return Response.json(
         {
-          error: `This child already has a ${duplicate.direction === 'school' ? 'to-school' : 'to-home'} trip on that date.`,
+          error: 'This child already has a booking on that date.',
         },
         { status: 409 },
       );

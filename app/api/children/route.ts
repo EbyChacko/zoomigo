@@ -80,22 +80,23 @@ export async function POST(request: Request) {
     const homeEircode = value('homeEircode').toUpperCase();
     const photo = form.get('photo');
 
-    if (
-      !parentId ||
-      !fullName ||
-      !['male', 'female'].includes(gender) ||
-      age === null ||
-      age < 2 ||
-      age > 19 ||
-      !className ||
-      !schoolId ||
-      !homeAddress ||
-      !homeEircode
-    ) {
-      return Response.json(
-        { error: 'Complete the required child details and choose a school.' },
-        { status: 400 },
-      );
+    const validationError = !fullName
+      ? 'Enter the child’s full name.'
+      : !['male', 'female'].includes(gender)
+        ? 'Choose the child’s gender.'
+        : age === null || age < 2 || age > 19
+          ? 'Enter a valid date of birth for a child aged 2 to 19.'
+          : !className
+            ? 'Enter the child’s class.'
+            : !schoolId
+              ? 'Choose the child’s school.'
+              : !homeAddress
+                ? 'Enter the child’s home address.'
+                : !homeEircode
+                  ? 'Enter the child’s home Eircode.'
+                  : '';
+    if (validationError) {
+      return Response.json({ error: validationError }, { status: 400 });
     }
 
     if (photo instanceof File && photo.size) {
@@ -218,22 +219,25 @@ export async function PATCH(request: Request) {
     const homeEircode = value('homeEircode').toUpperCase();
     const photo = form.get('photo');
 
-    if (
-      !childId ||
-      !fullName ||
-      !['male', 'female'].includes(gender) ||
-      age === null ||
-      age < 2 ||
-      age > 19 ||
-      !className ||
-      !schoolId ||
-      !homeAddress ||
-      !homeEircode
-    )
-      return Response.json(
-        { error: 'Complete the required child details and choose a school.' },
-        { status: 400 },
-      );
+    const validationError = !childId
+      ? 'Choose a child profile to update.'
+      : !fullName
+        ? 'Enter the child’s full name.'
+        : !['male', 'female'].includes(gender)
+          ? 'Choose the child’s gender.'
+          : age === null || age < 2 || age > 19
+            ? 'Enter a valid date of birth for a child aged 2 to 19.'
+            : !className
+              ? 'Enter the child’s class.'
+              : !schoolId
+                ? 'Choose the child’s school.'
+                : !homeAddress
+                  ? 'Enter the child’s home address.'
+                  : !homeEircode
+                    ? 'Enter the child’s home Eircode.'
+                    : '';
+    if (validationError)
+      return Response.json({ error: validationError }, { status: 400 });
 
     const ownedChild = await env.DB.prepare(
       'SELECT id FROM children WHERE id=? AND parent_id=? AND active=1',

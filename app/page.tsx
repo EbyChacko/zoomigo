@@ -1978,7 +1978,7 @@ function ChildrenDashboard({
                 <select
                   name="schoolId"
                   required
-                  defaultValue={editingChild?.schoolId ?? ''}
+                  defaultValue={editingChild?.schoolId ?? schools[0]?.id ?? ''}
                   className="form-control"
                 >
                   <option value="" disabled>
@@ -2932,6 +2932,16 @@ function ParentDashboard({
       trip.serviceDate === serviceDate &&
       Boolean(effectiveChildId && trip.childIds.includes(effectiveChildId)),
   );
+  const bookedChildIds = new Set(
+    myTrips
+      .filter((trip) => trip.serviceDate === serviceDate)
+      .flatMap((trip) => trip.childIds),
+  );
+  const eligibleChildren = catalog.children.filter(
+    (child) => !bookedChildIds.has(child.id),
+  );
+  const selectableChildren =
+    existingTrip && selectedChild ? [selectedChild] : eligibleChildren;
   const schoolLocked = Boolean(
     existingTrip &&
     ['accepted', 'completed'].includes(existingTrip.schoolStatus ?? ''),
@@ -2960,6 +2970,17 @@ function ParentDashboard({
       !['completed', 'unattended'].includes(trip.status)
     );
   });
+
+  const startAnotherBooking = () => {
+    const nextChild = eligibleChildren[0];
+    if (!nextChild) return;
+    setSelectedChildId(nextChild.id);
+    setDirection('both');
+    setSchoolDriverId(undefined);
+    setHomeDriverId(undefined);
+    setEditing(true);
+    setDirty(false);
+  };
 
   useEffect(() => {
     if (!selectedChild) return;
@@ -3139,6 +3160,15 @@ function ParentDashboard({
                 >
                   <Trash2 className="size-4" /> Cancel booking
                 </button>
+                {eligibleChildren.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={startAnotherBooking}
+                    className="action-btn bg-[#FF6B2C] text-white"
+                  >
+                    <Plus className="size-4" /> Add another booking
+                  </button>
+                )}
               </div>
               {!hasEditableLeg && (
                 <p className="mt-5 rounded-xl bg-[#e3f3d7] p-3 text-sm font-bold text-[#2f6d3a]">
@@ -3163,7 +3193,7 @@ function ParentDashboard({
                 <Field label="Child">
                   <select
                     value={effectiveChildId ?? ''}
-                    disabled={hasLockedLeg}
+                    disabled={Boolean(existingTrip)}
                     onChange={(event) => {
                       setSelectedChildId(
                         Number(event.target.value) || undefined,
@@ -3174,13 +3204,19 @@ function ParentDashboard({
                     className="form-control"
                   >
                     <option value="">Select a child</option>
-                    {catalog.children.map((child) => (
+                    {selectableChildren.map((child) => (
                       <option key={child.id} value={child.id}>
                         {child.fullName} · {child.schoolName}
                       </option>
                     ))}
                   </select>
                 </Field>
+                {!existingTrip && !eligibleChildren.length && (
+                  <p className="mt-2 rounded-xl bg-[#fff7d8] p-3 text-sm font-bold text-[#6d5815]">
+                    Every child already has a booking for this date. Choose a
+                    different date or cancel an existing booking first.
+                  </p>
+                )}
               </div>
               <fieldset className="mt-3" disabled={!selectedChild}>
                 <legend className="mb-2 text-sm font-bold">

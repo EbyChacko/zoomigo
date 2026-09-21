@@ -260,17 +260,17 @@ export async function PATCH(
           { status: 409 },
         );
       const duplicate = await env.DB.prepare(
-        `SELECT tl.direction FROM trip_children tc
+        `SELECT t.id FROM trip_children tc
          JOIN trips t ON t.id=tc.trip_id JOIN trip_legs tl ON tl.trip_id=t.id
          WHERE tc.child_id=? AND t.service_date=? AND t.id!=?
          AND tl.status NOT IN ('declined','cancelled')
-         AND tl.direction IN (${requestedLegs.map(() => '?').join(',')}) LIMIT 1`,
+         LIMIT 1`,
       )
-        .bind(child.id, serviceDate, tripId, ...requestedLegs)
-        .first<{ direction: string }>();
+        .bind(child.id, serviceDate, tripId)
+        .first<{ id: number }>();
       if (duplicate)
         return Response.json(
-          { error: 'This child already has that trip direction on this date.' },
+          { error: 'This child already has another booking on this date.' },
           { status: 409 },
         );
       const total = Number(owned.price) * requestedLegs.length;
