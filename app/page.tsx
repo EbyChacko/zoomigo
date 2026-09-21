@@ -3211,12 +3211,14 @@ function ParentDashboard({
                     ))}
                   </select>
                 </Field>
-                {!existingTrip && !eligibleChildren.length && (
-                  <p className="mt-2 rounded-xl bg-[#fff7d8] p-3 text-sm font-bold text-[#6d5815]">
-                    Every child already has a booking for this date. Choose a
-                    different date or cancel an existing booking first.
-                  </p>
-                )}
+                {!existingTrip &&
+                  catalog.children.length > 0 &&
+                  !eligibleChildren.length && (
+                    <p className="mt-2 rounded-xl bg-[#fff7d8] p-3 text-sm font-bold text-[#6d5815]">
+                      Every child already has a booking for this date. Choose a
+                      different date or cancel an existing booking first.
+                    </p>
+                  )}
               </div>
               <fieldset className="mt-3" disabled={!selectedChild}>
                 <legend className="mb-2 text-sm font-bold">
