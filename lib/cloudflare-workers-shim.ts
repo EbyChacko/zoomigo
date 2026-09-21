@@ -34,9 +34,88 @@ function getPool() {
   return globalThis.__zoomigoPostgresPool;
 }
 
-function postgresSql(source: string) {
+export function numberQuestionMarkParameters(source: string) {
   let index = 0;
-  return source
+  let result = '';
+  let position = 0;
+  let state: 'normal' | 'single' | 'double' | 'line-comment' | 'block-comment' =
+    'normal';
+
+  while (position < source.length) {
+    const character = source[position];
+    const next = source[position + 1];
+
+    if (state === 'single') {
+      result += character;
+      if (character === "'" && next === "'") {
+        result += next;
+        position += 2;
+        continue;
+      }
+      if (character === "'") state = 'normal';
+      position += 1;
+      continue;
+    }
+
+    if (state === 'double') {
+      result += character;
+      if (character === '"' && next === '"') {
+        result += next;
+        position += 2;
+        continue;
+      }
+      if (character === '"') state = 'normal';
+      position += 1;
+      continue;
+    }
+
+    if (state === 'line-comment') {
+      result += character;
+      if (character === '\n') state = 'normal';
+      position += 1;
+      continue;
+    }
+
+    if (state === 'block-comment') {
+      result += character;
+      if (character === '*' && next === '/') {
+        result += next;
+        position += 2;
+        state = 'normal';
+        continue;
+      }
+      position += 1;
+      continue;
+    }
+
+    if (character === "'") state = 'single';
+    else if (character === '"') state = 'double';
+    else if (character === '-' && next === '-') {
+      result += character + next;
+      position += 2;
+      state = 'line-comment';
+      continue;
+    } else if (character === '/' && next === '*') {
+      result += character + next;
+      position += 2;
+      state = 'block-comment';
+      continue;
+    } else if (character === '?') {
+      result += `$${++index}`;
+      position += 1;
+      continue;
+    }
+
+    result += character;
+    position += 1;
+  }
+
+  return result;
+}
+
+function postgresSql(source: string) {
+  return numberQuestionMarkParameters(
+    source
     .replace(
       /json_extract\(([^,]+),\s*'\$\.([^']+)'\)/g,
       "jsonb_extract_path_text(($1)::jsonb, '$2')",
@@ -44,8 +123,8 @@ function postgresSql(source: string) {
     .replace(
       /\bAS\s+([a-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*)\b/g,
       'AS "$1"',
-    )
-    .replace(/\?/g, () => `$${++index}`);
+    ),
+  );
 }
 
 function postgresValue(value: unknown) {
