@@ -24,5 +24,9 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
       - key: EMAIL_VERIFICATION_SECRET
         generateValue: true
