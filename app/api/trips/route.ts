@@ -80,16 +80,19 @@ export async function GET() {
         const legStatuses = [schoolStatus, homeStatus].filter(Boolean);
         const aggregateStatus =
           legStatuses.length &&
-          legStatuses.every((status) => status === 'completed')
-            ? 'completed'
+          legStatuses.every((status) => status === 'cancelled')
+            ? 'cancelled'
             : legStatuses.length &&
-                legStatuses.every((status) => status === 'accepted')
-              ? 'accepted'
-              : legStatuses.includes('unattended')
-                ? 'unattended'
-                : legStatuses.includes('declined')
-                  ? 'declined'
-                  : row.status;
+                legStatuses.every((status) => status === 'completed')
+              ? 'completed'
+              : legStatuses.length &&
+                  legStatuses.every((status) => status === 'accepted')
+                ? 'accepted'
+                : legStatuses.includes('unattended')
+                  ? 'unattended'
+                  : legStatuses.includes('declined')
+                    ? 'declined'
+                    : row.status;
         const driverLabel = [row.schoolDriver, row.homeDriver]
           .filter(Boolean)
           .filter((name, index, names) => names.indexOf(name) === index)
@@ -190,7 +193,7 @@ export async function POST(request: Request) {
        JOIN trips t ON t.id=tc.trip_id
        JOIN trip_legs tl ON tl.trip_id=t.id
        WHERE tc.child_id=? AND t.service_date=?
-       AND tl.status != 'declined' AND tl.direction IN (${requestedLegs.map(() => '?').join(',')})
+       AND tl.status NOT IN ('declined','cancelled') AND tl.direction IN (${requestedLegs.map(() => '?').join(',')})
        LIMIT 1`,
     )
       .bind(child.id, serviceDate, ...requestedLegs)

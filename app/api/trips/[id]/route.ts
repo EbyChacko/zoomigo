@@ -2,6 +2,142 @@ import { env } from '@/lib/cloudflare-workers-shim';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
 import { expireUnattendedTrips } from '@/lib/trip-lifecycle';
 
+function dublinNow() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return {
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+    time: `${get('hour')}:${get('minute')}`,
+  };
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const actor = await requireAppUser(['parent', 'driver', 'admin']);
+    await expireUnattendedTrips();
+    const tripId = Number((await params).id);
+    if (!tripId)
+      return Response.json({ error: 'Invalid booking.' }, { status: 400 });
+
+    const trip = await env.DB.prepare(
+      `SELECT id,parent_id AS parentId,status,service_date AS serviceDate
+       FROM trips WHERE id=?`,
+    )
+      .bind(tripId)
+      .first<{
+        id: number;
+        parentId: number;
+        status: string;
+        serviceDate: string;
+      }>();
+    if (!trip || trip.parentId !== actor.id)
+      return Response.json(
+        { error: 'You can only cancel a booking you created.' },
+        { status: 403 },
+      );
+    if (
+      ['completed', 'unattended', 'cancelled', 'closed'].includes(trip.status)
+    )
+      return Response.json(
+        { error: 'This booking can no longer be cancelled.' },
+        { status: 409 },
+      );
+
+    const legs = await env.DB.prepare(
+      'SELECT status,pickup_time AS pickupTime FROM trip_legs WHERE trip_id=? ORDER BY pickup_time',
+    )
+      .bind(tripId)
+      .all<{ status: string; pickupTime: string }>();
+    if (
+      legs.results.some((leg) =>
+        ['completed', 'unattended', 'cancelled'].includes(leg.status),
+      )
+    )
+      return Response.json(
+        {
+          error:
+            'A trip leg has already closed, so this booking cannot be cancelled.',
+        },
+        { status: 409 },
+      );
+    const current = dublinNow();
+    const firstPickupTime = legs.results[0]?.pickupTime;
+    if (
+      trip.serviceDate < current.date ||
+      (trip.serviceDate === current.date &&
+        firstPickupTime &&
+        firstPickupTime <= current.time)
+    )
+      return Response.json(
+        {
+          error:
+            'The first pickup time has passed, so this booking cannot be cancelled.',
+        },
+        { status: 409 },
+      );
+
+    const payment = await env.DB.prepare(
+      'SELECT COALESCE(SUM(amount),0) AS paid FROM payments WHERE trip_id=?',
+    )
+      .bind(tripId)
+      .first<{ paid: number }>();
+    if (Number(payment?.paid ?? 0) > 0)
+      return Response.json(
+        {
+          error:
+            'This booking has a recorded payment. Contact the administrator before cancelling it.',
+        },
+        { status: 409 },
+      );
+
+    const assignedDrivers = await env.DB.prepare(
+      'SELECT DISTINCT assigned_driver_id AS driverId FROM trip_legs WHERE trip_id=? AND assigned_driver_id IS NOT NULL',
+    )
+      .bind(tripId)
+      .all<{ driverId: number }>();
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE trips SET status='cancelled',updated_at=? WHERE id=?",
+      ).bind(now, tripId),
+      env.DB.prepare(
+        "UPDATE trip_legs SET status='cancelled',updated_at=? WHERE trip_id=?",
+      ).bind(now, tripId),
+      env.DB.prepare(
+        "UPDATE fees SET status='void',approved_at=NULL,updated_at=? WHERE trip_id=?",
+      ).bind(now, tripId),
+      env.DB.prepare(
+        "INSERT INTO audit_events (actor_user_id,entity_type,entity_id,action,details_json,created_at) VALUES (?,'trip',?,'cancelled',?,?)",
+      ).bind(
+        actor.id,
+        tripId,
+        JSON.stringify({ serviceDate: trip.serviceDate }),
+        now,
+      ),
+      ...assignedDrivers.results.map(({ driverId }) =>
+        env.DB.prepare(
+          "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Booking cancelled','The parent cancelled this school trip. No fee is due.','delivered',?)",
+        ).bind(driverId, tripId, now),
+      ),
+    ]);
+    return Response.json({ ok: true, status: 'cancelled' });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
+
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -127,7 +263,7 @@ export async function PATCH(
         `SELECT tl.direction FROM trip_children tc
          JOIN trips t ON t.id=tc.trip_id JOIN trip_legs tl ON tl.trip_id=t.id
          WHERE tc.child_id=? AND t.service_date=? AND t.id!=?
-         AND tl.status!='declined'
+         AND tl.status NOT IN ('declined','cancelled')
          AND tl.direction IN (${requestedLegs.map(() => '?').join(',')}) LIMIT 1`,
       )
         .bind(child.id, serviceDate, tripId, ...requestedLegs)
@@ -303,23 +439,22 @@ export async function PATCH(
       const result = await statement
         .bind(status, now, tripId, legDirection, expectedStatus, actor.id)
         .run();
-      if (!result.meta.changes)
-        {
-          const current = await env.DB.prepare(
-            'SELECT status FROM trip_legs WHERE trip_id=? AND direction=?',
-          )
-            .bind(tripId, legDirection)
-            .first<{ status: string }>();
-          return Response.json(
-            {
-              error:
-                current?.status === 'unattended'
-                  ? 'This request passed its pickup time and is now unattended. No fee was charged.'
-                  : 'Trip leg was already changed.',
-            },
-            { status: 409 },
-          );
-        }
+      if (!result.meta.changes) {
+        const current = await env.DB.prepare(
+          'SELECT status FROM trip_legs WHERE trip_id=? AND direction=?',
+        )
+          .bind(tripId, legDirection)
+          .first<{ status: string }>();
+        return Response.json(
+          {
+            error:
+              current?.status === 'unattended'
+                ? 'This request passed its pickup time and is now unattended. No fee was charged.'
+                : 'Trip leg was already changed.',
+          },
+          { status: 409 },
+        );
+      }
       if (action === 'accept')
         await env.DB.prepare(
           `UPDATE fees SET driver_id=(SELECT assigned_driver_id FROM trip_legs WHERE trip_id=? AND direction=?), status='due', approved_at=?, updated_at=?
@@ -398,11 +533,11 @@ export async function PATCH(
           ? 'accepted'
           : statuses.includes('unattended')
             ? 'unattended'
-          : statuses.includes('declined')
-            ? 'declined'
-            : ['transfer', 'reassign'].includes(action)
-              ? 'transferred'
-              : 'awaiting';
+            : statuses.includes('declined')
+              ? 'declined'
+              : ['transfer', 'reassign'].includes(action)
+                ? 'transferred'
+                : 'awaiting';
     await env.DB.prepare('UPDATE trips SET status=?, updated_at=? WHERE id=?')
       .bind(aggregate, now, tripId)
       .run();

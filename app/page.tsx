@@ -28,6 +28,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Trash2,
   Users,
   WalletCards,
   X,
@@ -41,6 +42,7 @@ type TripStatus =
   | 'transferred'
   | 'declined'
   | 'unattended'
+  | 'cancelled'
   | 'completed';
 type Direction = 'school' | 'home' | 'both';
 type Session = {
@@ -236,6 +238,10 @@ const statusStyle: Record<TripStatus, { label: string; className: string }> = {
   unattended: {
     label: 'Unattended',
     className: 'bg-[#fde4df] text-[#96372d]',
+  },
+  cancelled: {
+    label: 'Cancelled',
+    className: 'bg-[#f1edf7] text-[#6C4BD3]',
   },
 };
 
@@ -512,6 +518,23 @@ export default function HomePage() {
     );
   };
 
+  const cancelBooking = async (trip: Trip) => {
+    if (
+      !window.confirm(
+        `Cancel the booking for ${trip.children.join(' & ')} on ${formatTripDate(trip.serviceDate)}? The assigned driver will be notified.`,
+      )
+    )
+      return;
+    const response = await fetch(`/api/trips/${trip.id}`, { method: 'DELETE' });
+    if (!response.ok)
+      return notify(
+        ((await response.json()) as { error?: string }).error ??
+          'This booking could not be cancelled.',
+      );
+    await loadApp();
+    notify('Booking cancelled. The assigned driver was notified.');
+  };
+
   if (session.status === 'loading') return <LoadingScreen />;
   if (session.status === 'signed_out')
     return <AuthScreen onAuthenticated={loadApp} />;
@@ -620,6 +643,7 @@ export default function HomePage() {
               parentName={session.fullName ?? ''}
               catalog={catalog}
               onBook={saveBooking}
+              onCancel={cancelBooking}
             />
           ) : displayedSection === 'driver-trips' ||
             (displayedSection === 'dashboard' && role === 'driver') ? (
@@ -807,8 +831,7 @@ function AuthScreen({
     setSaving(false);
     if (!response.ok) {
       setError(result.error ?? 'A new code could not be sent.');
-      if (result.retryAfterSeconds)
-        setResendSeconds(result.retryAfterSeconds);
+      if (result.retryAfterSeconds) setResendSeconds(result.retryAfterSeconds);
       return;
     }
     setResendSeconds(result.resendAfterSeconds ?? 60);
@@ -839,8 +862,10 @@ function AuthScreen({
           </h1>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
             We sent a six-digit verification code to{' '}
-            <strong className="text-[#202A44]">{verification.maskedEmail}</strong>.
-            The code expires in 10 minutes.
+            <strong className="text-[#202A44]">
+              {verification.maskedEmail}
+            </strong>
+            . The code expires in 10 minutes.
           </p>
           <form onSubmit={verifyEmail} className="mt-6 text-left">
             <Field label="Verification code">
@@ -1072,8 +1097,8 @@ function AuthScreen({
           {authMode === 'signup' && (
             <p className="mt-4 text-center text-xs leading-5 text-muted-foreground">
               We will verify your email first. After verification, the
-              administrator will be notified and your account will remain
-              locked until approved.
+              administrator will be notified and your account will remain locked
+              until approved.
             </p>
           )}
           {(adminSetupAvailable || authMode === 'admin-setup') && (
@@ -1797,6 +1822,28 @@ function ChildrenDashboard({
     );
   };
 
+  const removeStudent = async (child: ChildProfile) => {
+    if (
+      !window.confirm(
+        `Remove ${child.fullName}'s profile? Historical trips and payments will be kept.`,
+      )
+    )
+      return;
+    const response = await fetch('/api/children', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ childId: child.id }),
+    });
+    if (!response.ok)
+      return notify(
+        ((await response.json()) as { error?: string }).error ??
+          'This child profile could not be removed.',
+      );
+    if (editingChild?.id === child.id) closeForm();
+    await onSaved();
+    notify('Child profile removed. Historical records were kept.');
+  };
+
   const submit = async (
     event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
   ) => {
@@ -2066,13 +2113,20 @@ function ChildrenDashboard({
                   </p>
                 </div>
               </div>
-              <div className="border-t border-[#dfe4eb] px-4 py-3">
+              <div className="flex flex-col gap-2 border-t border-[#dfe4eb] px-4 py-3 sm:flex-row">
                 <button
                   type="button"
                   onClick={() => openEditStudent(child)}
                   className="action-btn w-full justify-center border border-[#c9d2df] bg-white text-[#202A44] sm:w-auto"
                 >
                   <Pencil className="size-4" /> Edit student details
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void removeStudent(child)}
+                  className="action-btn w-full justify-center border border-[#e6a79e] bg-white text-[#a43f30] sm:w-auto"
+                >
+                  <Trash2 className="size-4" aria-hidden="true" /> Remove child
                 </button>
               </div>
             </article>
@@ -2799,12 +2853,14 @@ function ParentDashboard({
   parentName,
   catalog,
   onBook,
+  onCancel,
 }: {
   trips: Trip[];
   price: number;
   parentName: string;
   catalog: Catalog;
   onBook: (trip: Trip, existingId?: number) => void;
+  onCancel: (trip: Trip) => Promise<void>;
 }) {
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(
     () => new Date(),
@@ -2828,8 +2884,10 @@ function ParentDashboard({
       ?.price ?? price,
   );
   const total = bookingPrice * (direction === 'both' ? 2 : 1);
-  const myTrips = trips.filter((trip) =>
-    catalog.children.some((child) => trip.childIds.includes(child.id)),
+  const myTrips = trips.filter(
+    (trip) =>
+      trip.status !== 'cancelled' &&
+      catalog.children.some((child) => trip.childIds.includes(child.id)),
   );
   const currentDublinTime = dublinDateTime();
   const upcomingTrips = myTrips.filter(
@@ -3064,17 +3122,28 @@ function ParentDashboard({
                   <strong>Total:</strong> {euro.format(existingTrip.total)}
                 </p>
               </div>
-              {hasEditableLeg ? (
+              <div className="mt-5 flex flex-wrap gap-2">
+                {hasEditableLeg && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(true)}
+                    className="action-btn border bg-white"
+                  >
+                    <Settings className="size-4" /> Edit unapproved trip
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setEditing(true)}
-                  className="action-btn mt-5 border bg-white"
+                  onClick={() => void onCancel(existingTrip)}
+                  className="action-btn border border-[#e6a79e] bg-white text-[#a43f30]"
                 >
-                  <Settings className="size-4" /> Edit unapproved trip
+                  <Trash2 className="size-4" /> Cancel booking
                 </button>
-              ) : (
+              </div>
+              {!hasEditableLeg && (
                 <p className="mt-5 rounded-xl bg-[#e3f3d7] p-3 text-sm font-bold text-[#2f6d3a]">
-                  Accepted trips are confirmed and can no longer be edited.
+                  Accepted trips can no longer be edited, but an unpaid booking
+                  can still be cancelled.
                 </p>
               )}
             </div>
@@ -3308,7 +3377,7 @@ function ParentDashboard({
         />
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           {upcomingTrips.map((trip) => (
-            <TripMini key={trip.id} trip={trip} />
+            <TripMini key={trip.id} trip={trip} onCancel={onCancel} />
           ))}
           {!upcomingTrips.length && (
             <p className="rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-8 text-center text-sm text-muted-foreground md:col-span-2">
@@ -3754,6 +3823,27 @@ function AdminSchoolsPage({
     setSelectedId(String(result.id));
     notify('School details and one-way fare saved.');
   };
+  const removeSchool = async (school: Catalog['schools'][number]) => {
+    if (
+      !window.confirm(
+        `Remove ${school.name}? Historical trips and fees will be kept, but it will no longer appear in new child profiles.`,
+      )
+    )
+      return;
+    const response = await fetch('/api/admin/schools', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ schoolId: school.id }),
+    });
+    if (!response.ok)
+      return notify(
+        ((await response.json()) as { error?: string }).error ??
+          'This school could not be removed.',
+      );
+    setSelectedId('new');
+    await onSaved();
+    notify('School removed. Historical records were kept.');
+  };
   return (
     <>
       <PageTitle
@@ -3907,6 +3997,25 @@ function AdminSchoolsPage({
                   </dd>
                 </div>
               </dl>
+              <div className="flex flex-col gap-2 border-t border-[#dfe4eb] px-4 py-3 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(String(school.id));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="action-btn w-full justify-center border border-[#c9d2df] bg-white text-[#202A44] sm:w-auto"
+                >
+                  <Pencil className="size-4" aria-hidden="true" /> Edit school
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void removeSchool(school)}
+                  className="action-btn w-full justify-center border border-[#e6a79e] bg-white text-[#a43f30] sm:w-auto"
+                >
+                  <Trash2 className="size-4" aria-hidden="true" /> Remove school
+                </button>
+              </div>
             </article>
           ))}
           {!catalog.schools.length && (
@@ -3967,6 +4076,26 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
     await loadAccounts();
     notify('Account updated.');
   };
+  const removeAccount = async (account: (typeof accounts)[number]) => {
+    if (
+      !window.confirm(
+        `Remove ${account.fullName}'s account? They will be signed out and unable to log in. Historical records will be kept.`,
+      )
+    )
+      return;
+    const response = await fetch('/api/admin/users', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: account.id }),
+    });
+    if (!response.ok)
+      return notify(
+        ((await response.json()) as { error?: string }).error ??
+          'This account could not be removed.',
+      );
+    await loadAccounts();
+    notify('Account removed. Historical records were kept.');
+  };
   return (
     <>
       <PageTitle
@@ -4023,11 +4152,10 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
                   <button
                     type="button"
                     className="action-btn border border-[#e7c4bb] bg-white text-[#a43f30]"
-                    onClick={() =>
-                      void updateAccount(account, { active: !account.active })
-                    }
+                    onClick={() => void removeAccount(account)}
                   >
-                    {account.active ? 'Deactivate' : 'Activate'}
+                    <Trash2 className="size-4" aria-hidden="true" /> Remove
+                    account
                   </button>
                 </div>
               </article>
@@ -4655,6 +4783,10 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
       label: 'Unattended · no fee charged',
       className: 'bg-[#fde4df] text-[#96372d]',
     },
+    cancelled: {
+      label: 'Cancelled · no fee due',
+      className: 'bg-[#f1edf7] text-[#6C4BD3]',
+    },
   };
   const detail = statusDetails[status ?? 'awaiting'] ?? statusDetails.awaiting;
   return (
@@ -4693,7 +4825,13 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
     </div>
   );
 }
-function TripMini({ trip }: { trip: Trip }) {
+function TripMini({
+  trip,
+  onCancel,
+}: {
+  trip: Trip;
+  onCancel?: (trip: Trip) => Promise<void>;
+}) {
   return (
     <article className="overflow-hidden rounded-2xl border border-[#d6dce7] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.08)]">
       <div className="flex flex-wrap items-start justify-between gap-2 bg-[#6C4BD3] px-4 py-3 text-white">
@@ -4721,6 +4859,17 @@ function TripMini({ trip }: { trip: Trip }) {
           <TripLegSummary trip={trip} leg="home" />
         )}
       </div>
+      {onCancel && (
+        <div className="border-t border-[#eee6d4] px-4 py-3">
+          <button
+            type="button"
+            onClick={() => void onCancel(trip)}
+            className="action-btn w-full justify-center border border-[#e6a79e] bg-white text-[#a43f30] sm:w-auto"
+          >
+            <Trash2 className="size-4" aria-hidden="true" /> Cancel booking
+          </button>
+        </div>
+      )}
     </article>
   );
 }

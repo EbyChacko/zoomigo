@@ -48,8 +48,7 @@ export async function expireUnattendedTrips() {
       .run();
     if (!changed.meta.changes) continue;
     affectedTrips.add(leg.tripId);
-    const directionLabel =
-      leg.direction === 'school' ? 'to-school' : 'to-home';
+    const directionLabel = leg.direction === 'school' ? 'to-school' : 'to-home';
     const statements = [
       env.DB.prepare(
         "UPDATE fees SET status='void',approved_at=NULL,updated_at=? WHERE trip_leg_id=? AND status='awaiting_approval'",
@@ -84,15 +83,17 @@ export async function expireUnattendedTrips() {
       .bind(tripId)
       .all<{ status: string }>();
     const statuses = rows.results.map((row) => row.status);
-    const aggregate = statuses.every((status) => status === 'completed')
-      ? 'completed'
-      : statuses.every((status) => status === 'accepted')
-        ? 'accepted'
-        : statuses.includes('unattended')
-          ? 'unattended'
-          : statuses.includes('declined')
-            ? 'declined'
-            : 'awaiting';
+    const aggregate = statuses.every((status) => status === 'cancelled')
+      ? 'cancelled'
+      : statuses.every((status) => status === 'completed')
+        ? 'completed'
+        : statuses.every((status) => status === 'accepted')
+          ? 'accepted'
+          : statuses.includes('unattended')
+            ? 'unattended'
+            : statuses.includes('declined')
+              ? 'declined'
+              : 'awaiting';
     await env.DB.prepare('UPDATE trips SET status=?,updated_at=? WHERE id=?')
       .bind(aggregate, now, tripId)
       .run();

@@ -368,3 +368,63 @@ export async function PATCH(request: Request) {
     return jsonError(error);
   }
 }
+
+export async function DELETE(request: Request) {
+  try {
+    const actor = await requireAppUser(['parent', 'driver', 'admin']);
+    const body = (await request.json()) as { childId?: number };
+    const childId = Number(body.childId);
+    if (!childId)
+      return Response.json(
+        { error: 'Choose a child to remove.' },
+        { status: 400 },
+      );
+
+    const child = await env.DB.prepare(
+      `SELECT id,COALESCE(NULLIF(full_name,''),TRIM(first_name || ' ' || last_name)) AS fullName
+       FROM children WHERE id=? AND parent_id=? AND active=1`,
+    )
+      .bind(childId, actor.id)
+      .first<{ id: number; fullName: string }>();
+    if (!child)
+      return Response.json({ error: 'Student not found.' }, { status: 404 });
+
+    const currentDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Dublin',
+    }).format(new Date());
+    const activeTrips = await env.DB.prepare(
+      `SELECT COUNT(DISTINCT t.id) AS count FROM trip_children tc
+       JOIN trips t ON t.id=tc.trip_id JOIN trip_legs tl ON tl.trip_id=t.id
+       WHERE tc.child_id=? AND t.service_date>=?
+       AND tl.status IN ('awaiting','accepted')`,
+    )
+      .bind(childId, currentDate)
+      .first<{ count: number }>();
+    if (Number(activeTrips?.count ?? 0) > 0)
+      return Response.json(
+        {
+          error:
+            'This child has active bookings. Cancel them before removing the child profile.',
+        },
+        { status: 409 },
+      );
+
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare(
+        'UPDATE children SET active=0 WHERE id=? AND parent_id=?',
+      ).bind(childId, actor.id),
+      env.DB.prepare(
+        "INSERT INTO audit_events (actor_user_id,entity_type,entity_id,action,details_json,created_at) VALUES (?,'child',?,'removed',?,?)",
+      ).bind(
+        actor.id,
+        childId,
+        JSON.stringify({ fullName: child.fullName }),
+        now,
+      ),
+    ]);
+    return Response.json({ ok: true });
+  } catch (error) {
+    return jsonError(error);
+  }
+}

@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS trips (
   child_count INTEGER NOT NULL,
   price_per_child_per_leg DOUBLE PRECISION NOT NULL,
   total_price DOUBLE PRECISION NOT NULL,
-  status TEXT NOT NULL DEFAULT 'awaiting' CHECK (status IN ('awaiting','accepted','transferred','declined','completed','unattended','closed')),
+  status TEXT NOT NULL DEFAULT 'awaiting' CHECK (status IN ('awaiting','accepted','transferred','declined','completed','unattended','cancelled','closed')),
   assigned_driver_id BIGINT REFERENCES users(id),
   closes_at BIGINT NOT NULL,
   created_at BIGINT NOT NULL,
@@ -168,7 +168,7 @@ CREATE TABLE IF NOT EXISTS trip_legs (
   destination_address TEXT,
   destination_eircode TEXT,
   assigned_driver_id BIGINT REFERENCES users(id),
-  status TEXT NOT NULL DEFAULT 'awaiting' CHECK (status IN ('awaiting','accepted','declined','completed','unattended')),
+  status TEXT NOT NULL DEFAULT 'awaiting' CHECK (status IN ('awaiting','accepted','declined','completed','unattended','cancelled')),
   updated_at BIGINT NOT NULL,
   UNIQUE(trip_id, direction)
 );
@@ -255,3 +255,11 @@ CREATE TABLE IF NOT EXISTS object_store (
   metadata_json TEXT NOT NULL DEFAULT '{}',
   updated_at BIGINT NOT NULL
 );
+
+-- Keep status constraints current for databases created by earlier releases.
+ALTER TABLE trips DROP CONSTRAINT IF EXISTS trips_status_check;
+ALTER TABLE trips ADD CONSTRAINT trips_status_check
+  CHECK (status IN ('awaiting','accepted','transferred','declined','completed','unattended','cancelled','closed'));
+ALTER TABLE trip_legs DROP CONSTRAINT IF EXISTS trip_legs_status_check;
+ALTER TABLE trip_legs ADD CONSTRAINT trip_legs_status_check
+  CHECK (status IN ('awaiting','accepted','declined','completed','unattended','cancelled'));
