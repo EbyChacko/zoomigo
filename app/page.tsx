@@ -588,6 +588,7 @@ export default function HomePage() {
       <Header
         unread={unread}
         sidebarExpanded={sidebarExpanded}
+        onHome={() => navigate('dashboard')}
         onNotifications={() => setNotificationsOpen(true)}
         onMenu={() => setMobileNav(!mobileNav)}
       />
@@ -1266,11 +1267,13 @@ function AccountSettings({
 function Header({
   unread,
   sidebarExpanded,
+  onHome,
   onNotifications,
   onMenu,
 }: {
   unread: number;
   sidebarExpanded: boolean;
+  onHome: () => void;
   onNotifications: () => void;
   onMenu: () => void;
 }) {
@@ -1300,7 +1303,7 @@ function Header({
     <header
       className={`floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl transition-[transform,opacity,left] duration-300 sm:left-5 sm:right-5 lg:right-5 ${sidebarExpanded ? 'lg:left-[284px]' : 'lg:left-[92px]'} ${hidden ? 'navbar-hidden' : ''}`}
     >
-      <div className="mx-auto grid h-16 max-w-[1276px] grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-3 sm:px-4 lg:grid-cols-[minmax(0,1fr)_44px] lg:px-6">
+      <div className="grid h-16 w-full grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-3 sm:px-4 lg:grid-cols-[minmax(0,1fr)_44px] lg:px-6">
         <button
           aria-label="Open menu"
           onClick={onMenu}
@@ -1308,9 +1311,14 @@ function Header({
         >
           <Menu className="size-5" />
         </button>
-        <div className="flex min-w-0 justify-center lg:justify-start">
+        <button
+          type="button"
+          onClick={onHome}
+          aria-label="Go to Zoomigo home"
+          className="flex min-w-0 justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6C4BD3] focus-visible:ring-offset-2 lg:justify-self-start"
+        >
           <ZoomigoLogo className="w-28 sm:w-36 lg:w-40" />
-        </div>
+        </button>
         <button
           aria-label={
             unread
@@ -4518,6 +4526,7 @@ function NotificationPanel({
     if (response.ok) {
       setContent((items) => items.map((item) => ({ ...item, status: 'read' })));
       onUnreadChange(0);
+      onClose();
     }
   };
   const openNotification = async (item: (typeof content)[number]) => {
@@ -4730,9 +4739,9 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="block flex-1 text-sm font-bold text-foreground">
+    <label className="block min-w-0 max-w-full flex-1 text-sm font-bold text-foreground">
       {label}
-      <div className="mt-2">{children}</div>
+      <div className="mt-2 min-w-0 max-w-full">{children}</div>
     </label>
   );
 }

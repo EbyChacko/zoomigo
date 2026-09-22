@@ -135,19 +135,30 @@
 
   button,
   input,
-  select {
+  select,
+  textarea {
     font: inherit;
   }
 
   button,
   input,
-  select {
+  select,
+  textarea {
     touch-action: manipulation;
+  }
+
+  input,
+  select,
+  textarea {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
   }
 
   button:focus-visible,
   input:focus-visible,
   select:focus-visible,
+  textarea:focus-visible,
   a:focus-visible {
     outline: 3px solid var(--ring);
     outline-offset: 3px;
@@ -160,7 +171,7 @@
   }
 
   .form-control {
-    @apply h-12 w-full rounded-xl border border-input bg-white px-3 text-base font-normal text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10;
+    @apply h-12 min-w-0 max-w-full w-full rounded-xl border border-input bg-white px-3 text-base font-normal text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10;
   }
 
   select.form-control {
