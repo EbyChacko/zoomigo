@@ -48,7 +48,9 @@ export async function DELETE(
         { status: 403 },
       );
     if (
-      ['completed', 'unattended', 'cancelled', 'closed'].includes(trip.status)
+      ['accepted', 'completed', 'unattended', 'cancelled', 'closed'].includes(
+        trip.status,
+      )
     )
       return Response.json(
         { error: 'This booking can no longer be cancelled.' },
@@ -62,13 +64,14 @@ export async function DELETE(
       .all<{ status: string; pickupTime: string }>();
     if (
       legs.results.some((leg) =>
-        ['completed', 'unattended', 'cancelled'].includes(leg.status),
+        ['accepted', 'completed', 'unattended', 'cancelled'].includes(
+          leg.status,
+        ),
       )
     )
       return Response.json(
         {
-          error:
-            'A trip leg has already closed, so this booking cannot be cancelled.',
+          error: 'An accepted or closed trip cannot be cancelled.',
         },
         { status: 409 },
       );
@@ -177,7 +180,11 @@ export async function PATCH(
         .bind(tripId)
         .all<{ direction: string; status: string }>();
       const lockedDirections = currentLegs.results
-        .filter((leg) => ['accepted', 'completed'].includes(leg.status))
+        .filter((leg) =>
+          ['accepted', 'completed', 'unattended', 'cancelled'].includes(
+            leg.status,
+          ),
+        )
         .map((leg) => leg.direction);
       const schoolLocked = lockedDirections.includes('school');
       const homeLocked = lockedDirections.includes('home');

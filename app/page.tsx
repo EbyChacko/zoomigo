@@ -113,6 +113,7 @@ type FeeRecord = {
   driverName?: string | null;
   schoolName: string;
   pickupTime: string;
+  legStatus: string;
 };
 
 type PaymentRecord = {
@@ -1385,6 +1386,38 @@ const isUpcomingTripLeg = (
   );
 };
 
+const isPastOrCurrentTripTime = (
+  serviceDate: string | undefined,
+  pickupTime: string,
+  current: ReturnType<typeof dublinDateTime>,
+) =>
+  Boolean(
+    serviceDate &&
+    (serviceDate < current.date ||
+      (serviceDate === current.date && pickupTime <= current.time)),
+  );
+
+const canCancelTrip = (
+  trip: Trip,
+  current: ReturnType<typeof dublinDateTime> = dublinDateTime(),
+) => {
+  const statuses = [
+    trip.direction !== 'home' ? trip.schoolStatus : undefined,
+    trip.direction !== 'school' ? trip.homeStatus : undefined,
+  ].filter(Boolean);
+  if (
+    statuses.some((status) =>
+      ['accepted', 'completed', 'unattended', 'cancelled'].includes(
+        status ?? '',
+      ),
+    )
+  )
+    return false;
+  const firstPickupTime =
+    trip.direction === 'home' ? trip.returnTime || trip.time : trip.time;
+  return !isPastOrCurrentTripTime(trip.serviceDate, firstPickupTime, current);
+};
+
 function buildUtilityRailItems(role: Role, trips: Trip[]): UtilityRailItem[] {
   const today = dublinDateKey();
 
@@ -2592,6 +2625,27 @@ function FeesDashboard({
     notify(`${euro.format(amount)} recorded as received.`);
   };
 
+  const voidFee = async (fee: FeeRecord) => {
+    if (
+      !window.confirm(
+        `Void the ${euro.format(fee.amount)} fee for ${fee.childName}? Use this only when the accepted trip was not run.`,
+      )
+    )
+      return;
+    const response = await fetch('/api/fees', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'void', feeId: fee.id }),
+    });
+    if (!response.ok)
+      return notify(
+        ((await response.json()) as { error?: string }).error ??
+          'This trip fee could not be voided.',
+      );
+    await onSaved();
+    notify(`${euro.format(fee.amount)} fee voided. The balance was updated.`);
+  };
+
   return (
     <>
       <PageTitle
@@ -2800,6 +2854,30 @@ function FeesDashboard({
                     )}
                   </div>
                 </div>
+                {mode === 'driver' &&
+                  fee.status === 'due' &&
+                  fee.legStatus === 'accepted' &&
+                  Number(fee.paid) === 0 &&
+                  isPastOrCurrentTripTime(
+                    fee.serviceDate,
+                    fee.pickupTime,
+                    dublinDateTime(),
+                  ) && (
+                    <div className="flex flex-col gap-2 border-t border-[#e6d9d4] bg-[#fff8f5] px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs font-bold text-[#7e4b3b]">
+                        Accepted trip not run? Void this fee to remove it from
+                        the parent’s balance.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void voidFee(fee)}
+                        className="action-btn shrink-0 border border-[#d98b76] bg-white text-[#9d3d2d]"
+                      >
+                        <AlertTriangle className="size-4" aria-hidden="true" />
+                        Void trip fee
+                      </button>
+                    </div>
+                  )}
               </div>
             ))
           ) : (
@@ -2940,6 +3018,9 @@ function ParentDashboard({
       trip.serviceDate === serviceDate &&
       Boolean(effectiveChildId && trip.childIds.includes(effectiveChildId)),
   );
+  const selectedDateTrips = myTrips
+    .filter((trip) => trip.serviceDate === serviceDate)
+    .sort((first, second) => first.time.localeCompare(second.time));
   const bookedChildIds = new Set(
     myTrips
       .filter((trip) => trip.serviceDate === serviceDate)
@@ -2959,10 +3040,23 @@ function ParentDashboard({
     ['accepted', 'completed'].includes(existingTrip.homeStatus ?? ''),
   );
   const hasLockedLeg = schoolLocked || homeLocked;
-  const hasEditableLeg = Boolean(
+  const schoolEditable = Boolean(
     existingTrip &&
-    ((existingTrip.direction !== 'home' && !schoolLocked) ||
-      (existingTrip.direction !== 'school' && !homeLocked)),
+    existingTrip.direction !== 'home' &&
+    !schoolLocked &&
+    !['unattended', 'cancelled'].includes(existingTrip.schoolStatus ?? '') &&
+    isUpcomingTripLeg(existingTrip, 'school', currentDublinTime),
+  );
+  const homeEditable = Boolean(
+    existingTrip &&
+    existingTrip.direction !== 'school' &&
+    !homeLocked &&
+    !['unattended', 'cancelled'].includes(existingTrip.homeStatus ?? '') &&
+    isUpcomingTripLeg(existingTrip, 'home', currentDublinTime),
+  );
+  const hasEditableLeg = schoolEditable || homeEditable;
+  const canCancelExistingTrip = Boolean(
+    existingTrip && canCancelTrip(existingTrip, currentDublinTime),
   );
   const selectedDateLabel = selectedDate
     ? dateFormatter.format(selectedDate)
@@ -3117,6 +3211,53 @@ function ParentDashboard({
           </div>
         </Card>
         <Card className="booking-card booking-form">
+          {selectedDateTrips.length > 0 && (
+            <section className="mb-4 rounded-2xl border border-[#d9d4e8] bg-white/65 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-[.1em] text-[#6C4BD3]">
+                    Bookings for this date
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Select a child to view that booking.
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#6C4BD3] px-2.5 py-1 text-xs font-black text-white">
+                  {selectedDateTrips.length}{' '}
+                  {selectedDateTrips.length === 1 ? 'booking' : 'bookings'}
+                </span>
+              </div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {selectedDateTrips.map((trip) => (
+                  <button
+                    key={trip.id}
+                    type="button"
+                    aria-pressed={existingTrip?.id === trip.id && !editing}
+                    onClick={() => {
+                      setSelectedChildId(trip.childIds[0]);
+                      setEditing(false);
+                    }}
+                    className={`min-h-16 rounded-xl border px-3 py-2 text-left transition-colors ${existingTrip?.id === trip.id && !editing ? 'border-[#6C4BD3] bg-[#f0edff] ring-2 ring-[#6C4BD3]/15' : 'border-[#dfe4eb] bg-white hover:border-[#6C4BD3]/55'}`}
+                  >
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-wrap-safe text-sm text-[#202A44]">
+                        {trip.children.join(' & ')}
+                      </strong>
+                      <Status status={trip.status} />
+                    </span>
+                    <span className="mt-1 block text-xs font-bold text-muted-foreground">
+                      {directionStyle[trip.direction].label} ·{' '}
+                      {formatClockTime(
+                        trip.direction === 'home'
+                          ? trip.returnTime || trip.time
+                          : trip.time,
+                      )}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {existingTrip && !editing ? (
             <div>
               <p className="text-sm font-bold uppercase tracking-[.12em] text-primary">
@@ -3161,13 +3302,15 @@ function ParentDashboard({
                     <Settings className="size-4" /> Edit unapproved trip
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => void onCancel(existingTrip)}
-                  className="action-btn border border-[#e6a79e] bg-white text-[#a43f30]"
-                >
-                  <Trash2 className="size-4" /> Cancel booking
-                </button>
+                {canCancelExistingTrip && (
+                  <button
+                    type="button"
+                    onClick={() => void onCancel(existingTrip)}
+                    className="action-btn border border-[#e6a79e] bg-white text-[#a43f30]"
+                  >
+                    <Trash2 className="size-4" /> Cancel booking
+                  </button>
+                )}
                 {eligibleChildren.length > 0 && (
                   <button
                     type="button"
@@ -3180,8 +3323,9 @@ function ParentDashboard({
               </div>
               {!hasEditableLeg && (
                 <p className="mt-5 rounded-xl bg-[#e3f3d7] p-3 text-sm font-bold text-[#2f6d3a]">
-                  Accepted trips can no longer be edited, but an unpaid booking
-                  can still be cancelled.
+                  {hasLockedLeg
+                    ? 'Accepted trips can no longer be edited or cancelled.'
+                    : 'This booking is closed and can no longer be edited or cancelled.'}
                 </p>
               )}
             </div>
@@ -3423,7 +3567,13 @@ function ParentDashboard({
         />
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           {upcomingTrips.map((trip) => (
-            <TripMini key={trip.id} trip={trip} onCancel={onCancel} />
+            <TripMini
+              key={trip.id}
+              trip={trip}
+              onCancel={
+                canCancelTrip(trip, currentDublinTime) ? onCancel : undefined
+              }
+            />
           ))}
           {!upcomingTrips.length && (
             <p className="rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-8 text-center text-sm text-muted-foreground md:col-span-2">
@@ -3473,6 +3623,17 @@ function DriverDashboard({
         ['awaiting', 'accepted'].includes(trip.homeStatus ?? '') &&
         isUpcomingTripLeg(trip, 'home', currentDublinTime)),
   );
+  const unattendedTrips = driverTrips
+    .filter(
+      (trip) =>
+        (trip.schoolMine && trip.schoolStatus === 'unattended') ||
+        (trip.homeMine && trip.homeStatus === 'unattended'),
+    )
+    .sort((first, second) =>
+      `${second.serviceDate}-${second.time}`.localeCompare(
+        `${first.serviceDate}-${first.time}`,
+      ),
+    );
   const due = fees.fees
     .filter((fee) => ['due', 'part_paid'].includes(fee.status))
     .reduce((sum, fee) => sum + Number(fee.balance), 0);
@@ -3769,6 +3930,20 @@ function DriverDashboard({
           )}
         </div>
       </Card>
+      {unattendedTrips.length > 0 && (
+        <Card className="mt-5">
+          <CardHeading
+            title="Unattended trips"
+            subtitle="Pickup time passed without a completed trip. No fee is due for unattended directions."
+            badge={`${unattendedTrips.length} unattended`}
+          />
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {unattendedTrips.map((trip) => (
+              <TripMini key={trip.id} trip={trip} />
+            ))}
+          </div>
+        </Card>
+      )}
     </>
   );
 }

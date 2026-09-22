@@ -8,6 +8,7 @@ f.service_date AS serviceDate, f.direction, f.amount, f.status,
 f.approved_at AS approvedAt, p.full_name AS parentName,
 COALESCE(NULLIF(c.full_name,''),TRIM(c.first_name || ' ' || c.last_name)) AS childName,
 d.full_name AS driverName, s.name AS schoolName, tl.pickup_time AS pickupTime,
+tl.status AS legStatus,
 COALESCE((SELECT SUM(py.amount) FROM payments py WHERE py.fee_id=f.id),0) AS paid
 FROM fees f
 JOIN users p ON p.id=f.parent_id
@@ -16,6 +17,24 @@ LEFT JOIN users d ON d.id=f.driver_id
 JOIN trips t ON t.id=f.trip_id
 JOIN schools s ON s.id=t.school_id
 JOIN trip_legs tl ON tl.id=f.trip_leg_id`;
+
+function dublinNow() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  return {
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+    time: `${get('hour')}:${get('minute')}`,
+  };
+}
 
 export async function GET(request: Request) {
   try {
@@ -62,10 +81,134 @@ export async function GET(request: Request) {
     return Response.json({
       fees: fees.results.map((fee) => ({
         ...fee,
-        balance: Math.max(0, Number(fee.amount) - Number(fee.paid)),
+        balance: ['void', 'awaiting_approval'].includes(String(fee.status))
+          ? 0
+          : Math.max(0, Number(fee.amount) - Number(fee.paid)),
       })),
       payments: payments.results,
     });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const actor = await requireAppUser(['driver', 'admin']);
+    await expireUnattendedTrips();
+    const body = (await request.json()) as {
+      action?: string;
+      feeId?: number;
+    };
+    const feeId = Number(body.feeId);
+    if (body.action !== 'void' || !feeId)
+      return Response.json({ error: 'Invalid fee action.' }, { status: 400 });
+
+    const fee = await env.DB.prepare(
+      `SELECT f.id, f.trip_id AS tripId, f.trip_leg_id AS tripLegId,
+       f.parent_id AS parentId, f.driver_id AS driverId, f.amount, f.status,
+       t.service_date AS serviceDate, tl.pickup_time AS pickupTime,
+       tl.status AS legStatus,
+       COALESCE((SELECT SUM(amount) FROM payments WHERE fee_id=f.id),0) AS paid
+       FROM fees f JOIN trips t ON t.id=f.trip_id
+       JOIN trip_legs tl ON tl.id=f.trip_leg_id
+       WHERE f.id=? AND f.driver_id=?`,
+    )
+      .bind(feeId, actor.id)
+      .first<{
+        id: number;
+        tripId: number;
+        tripLegId: number;
+        parentId: number;
+        driverId: number;
+        amount: number;
+        status: string;
+        serviceDate: string;
+        pickupTime: string;
+        legStatus: string;
+        paid: number;
+      }>();
+    if (!fee)
+      return Response.json(
+        { error: 'This fee is not assigned to your driver account.' },
+        { status: 404 },
+      );
+    if (fee.status !== 'due' || fee.legStatus !== 'accepted')
+      return Response.json(
+        { error: 'Only an unpaid accepted trip can be voided.' },
+        { status: 409 },
+      );
+    if (Number(fee.paid) > 0)
+      return Response.json(
+        { error: 'A payment is already recorded for this trip fee.' },
+        { status: 409 },
+      );
+    const current = dublinNow();
+    if (
+      fee.serviceDate > current.date ||
+      (fee.serviceDate === current.date && fee.pickupTime > current.time)
+    )
+      return Response.json(
+        { error: 'The pickup time must pass before this fee can be voided.' },
+        { status: 409 },
+      );
+
+    const now = Date.now();
+    const result = await env.DB.prepare(
+      `UPDATE fees SET status='void',approved_at=NULL,updated_at=?
+       WHERE id=? AND driver_id=? AND status='due'
+       AND NOT EXISTS (SELECT 1 FROM payments WHERE fee_id=fees.id)`,
+    )
+      .bind(now, fee.id, actor.id)
+      .run();
+    if (!result.meta.changes)
+      return Response.json(
+        { error: 'This fee changed before it could be voided.' },
+        { status: 409 },
+      );
+
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE trip_legs SET status='unattended',updated_at=? WHERE id=? AND status='accepted'",
+      ).bind(now, fee.tripLegId),
+      env.DB.prepare(
+        "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Trip fee voided',?,'delivered',?)",
+      ).bind(
+        fee.parentId,
+        fee.tripId,
+        `The driver marked this trip as not run. The ${Number(fee.amount).toFixed(2)} EUR fee is no longer due.`,
+        now,
+      ),
+      env.DB.prepare(
+        "INSERT INTO audit_events (actor_user_id,entity_type,entity_id,action,details_json,created_at) VALUES (?,'fee',?,'voided',?,?)",
+      ).bind(
+        actor.id,
+        fee.id,
+        JSON.stringify({ tripId: fee.tripId, amount: fee.amount }),
+        now,
+      ),
+    ]);
+
+    const legRows = await env.DB.prepare(
+      'SELECT status FROM trip_legs WHERE trip_id=?',
+    )
+      .bind(fee.tripId)
+      .all<{ status: string }>();
+    const statuses = legRows.results.map((row) => row.status);
+    const aggregate =
+      statuses.length && statuses.every((status) => status === 'completed')
+        ? 'completed'
+        : statuses.length && statuses.every((status) => status === 'accepted')
+          ? 'accepted'
+          : statuses.includes('unattended')
+            ? 'unattended'
+            : statuses.includes('declined')
+              ? 'declined'
+              : 'awaiting';
+    await env.DB.prepare('UPDATE trips SET status=?,updated_at=? WHERE id=?')
+      .bind(aggregate, now, fee.tripId)
+      .run();
+    return Response.json({ ok: true, status: 'void', balance: 0 });
   } catch (error) {
     return jsonError(error);
   }
