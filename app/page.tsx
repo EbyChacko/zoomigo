@@ -3567,58 +3567,6 @@ function DriverDashboard({
                   {formatTripDate(trip.serviceDate)}
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2 border-b border-[#e7eaf0] bg-[#f8f9fc]/90 px-4 py-3 lg:grid-cols-4">
-                <div className="min-w-0 rounded-xl bg-white px-3 py-2">
-                  <p className="text-[10px] font-black uppercase tracking-wide text-[#6C4BD3]">
-                    Parent
-                  </p>
-                  <p className="text-wrap-safe mt-1 text-sm font-black text-[#202A44]">
-                    {trip.parent}
-                  </p>
-                  {trip.parentPhone && (
-                    <a
-                      href={`tel:${trip.parentPhone}`}
-                      className="text-wrap-safe mt-1 block text-xs font-bold text-[#246176] underline decoration-[#19C3C8] underline-offset-2"
-                    >
-                      {trip.parentPhone}
-                    </a>
-                  )}
-                </div>
-                <div className="min-w-0 rounded-xl bg-white px-3 py-2">
-                  <p className="text-[10px] font-black uppercase tracking-wide text-[#6C4BD3]">
-                    Children
-                  </p>
-                  <p className="text-wrap-safe mt-1 text-sm font-black text-[#202A44]">
-                    {trip.children.join(' & ')}
-                  </p>
-                  <p className="mt-1 text-xs text-[#526078]">
-                    {trip.children.length}{' '}
-                    {trip.children.length === 1 ? 'passenger' : 'passengers'}
-                  </p>
-                </div>
-                <div className="min-w-0 rounded-xl bg-white px-3 py-2">
-                  <p className="text-[10px] font-black uppercase tracking-wide text-[#6C4BD3]">
-                    School
-                  </p>
-                  <p className="text-wrap-safe mt-1 text-sm font-black text-[#202A44]">
-                    {trip.school}
-                  </p>
-                  <p className="text-wrap-safe mt-1 text-xs text-[#526078]">
-                    {trip.schoolEircode || 'Eircode unavailable'}
-                  </p>
-                </div>
-                <div className="min-w-0 rounded-xl bg-white px-3 py-2">
-                  <p className="text-[10px] font-black uppercase tracking-wide text-[#6C4BD3]">
-                    Booking total
-                  </p>
-                  <p className="mt-1 whitespace-nowrap text-sm font-black text-[#202A44]">
-                    {euro.format(trip.total)}
-                  </p>
-                  <p className="mt-1 text-xs text-[#526078]">
-                    {directionStyle[trip.direction].label}
-                  </p>
-                </div>
-              </div>
               <div className="grid gap-3 px-4 pb-4 pt-3 xl:grid-cols-2">
                 {(['school', 'home'] as const)
                   .filter(
