@@ -21,7 +21,7 @@ function dublinNow() {
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -30,6 +30,73 @@ export async function DELETE(
     const tripId = Number((await params).id);
     if (!tripId)
       return Response.json({ error: 'Invalid booking.' }, { status: 400 });
+
+    const adminRemove =
+      actor.role === 'admin' &&
+      new URL(request.url).searchParams.get('adminRemove') === 'true';
+    if (adminRemove) {
+      const trip = await env.DB.prepare(
+        `SELECT t.id,t.service_date AS serviceDate,p.full_name AS parentName,
+         STRING_AGG(DISTINCT c.first_name, ', ') AS childNames
+         FROM trips t JOIN users p ON p.id=t.parent_id
+         LEFT JOIN trip_children tc ON tc.trip_id=t.id
+         LEFT JOIN children c ON c.id=tc.child_id
+         WHERE t.id=? GROUP BY t.id,p.id`,
+      )
+        .bind(tripId)
+        .first<{
+          id: number;
+          serviceDate: string;
+          parentName: string;
+          childNames: string | null;
+        }>();
+      if (!trip)
+        return Response.json({ error: 'Trip not found.' }, { status: 404 });
+      const payment = await env.DB.prepare(
+        'SELECT COUNT(*) AS count FROM payments WHERE trip_id=?',
+      )
+        .bind(tripId)
+        .first<{ count: number }>();
+      if (Number(payment?.count ?? 0) > 0)
+        return Response.json(
+          {
+            error:
+              'This trip has payment history and cannot be removed. Void or correct the payment record first.',
+          },
+          { status: 409 },
+        );
+      const now = Date.now();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM notifications WHERE trip_id=?').bind(
+          tripId,
+        ),
+        env.DB.prepare('DELETE FROM trip_transfers WHERE trip_id=?').bind(
+          tripId,
+        ),
+        env.DB.prepare('DELETE FROM fees WHERE trip_id=?').bind(tripId),
+        env.DB.prepare('DELETE FROM trip_legs WHERE trip_id=?').bind(tripId),
+        env.DB.prepare('DELETE FROM trip_children WHERE trip_id=?').bind(
+          tripId,
+        ),
+        env.DB.prepare(
+          "DELETE FROM audit_events WHERE entity_type='trip' AND entity_id=?",
+        ).bind(tripId),
+        env.DB.prepare('DELETE FROM trips WHERE id=?').bind(tripId),
+        env.DB.prepare(
+          "INSERT INTO audit_events (actor_user_id,entity_type,entity_id,action,details_json,created_at) VALUES (?,'trip',?,'admin_removed',?,?)",
+        ).bind(
+          actor.id,
+          tripId,
+          JSON.stringify({
+            serviceDate: trip.serviceDate,
+            parentName: trip.parentName,
+            childNames: trip.childNames,
+          }),
+          now,
+        ),
+      ]);
+      return Response.json({ ok: true, removed: true });
+    }
 
     const trip = await env.DB.prepare(
       `SELECT id,parent_id AS parentId,status,service_date AS serviceDate

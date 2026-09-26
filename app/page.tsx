@@ -536,6 +536,25 @@ export default function HomePage() {
     notify('Booking cancelled. The assigned driver was notified.');
   };
 
+  const removeTripRecord = async (trip: Trip) => {
+    if (
+      !window.confirm(
+        `Permanently remove the ${formatTripDate(trip.serviceDate)} booking for ${trip.children.join(' & ')}? This admin-only action cannot be undone.`,
+      )
+    )
+      return;
+    const response = await fetch(`/api/trips/${trip.id}?adminRemove=true`, {
+      method: 'DELETE',
+    });
+    if (!response.ok)
+      return notify(
+        ((await response.json()) as { error?: string }).error ??
+          'This trip record could not be removed.',
+      );
+    await loadApp();
+    notify('Trip record removed.');
+  };
+
   if (session.status === 'loading') return <LoadingScreen />;
   if (session.status === 'signed_out')
     return <AuthScreen onAuthenticated={loadApp} />;
@@ -656,6 +675,8 @@ export default function HomePage() {
               drivers={catalog.drivers}
               fees={driverFees}
               updateTrip={updateTrip}
+              isAdmin={role === 'admin'}
+              onAdminRemove={removeTripRecord}
             />
           ) : displayedSection === 'admin-schools' ||
             displayedSection === 'admin-pricing' ? (
@@ -671,6 +692,7 @@ export default function HomePage() {
               trips={trips}
               notify={notify}
               onOpenParent={() => navigate('parent-booking')}
+              onRemoveTrip={removeTripRecord}
             />
           )}
         </section>
@@ -3586,6 +3608,355 @@ function ParentDashboard({
   );
 }
 
+const tripMatchesSearch = (trip: Trip, query: string) => {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return true;
+  return [
+    trip.serviceDate,
+    formatTripDate(trip.serviceDate),
+    trip.time,
+    formatClockTime(trip.time),
+    trip.returnTime,
+    formatClockTime(trip.returnTime),
+    trip.parent,
+    trip.parentPhone,
+    ...trip.children,
+    trip.school,
+    trip.driver,
+    trip.schoolDriver,
+    trip.homeDriver,
+    trip.status,
+    trip.schoolStatus,
+    trip.homeStatus,
+    directionStyle[trip.direction].label,
+    trip.address,
+    trip.eircode,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .includes(normalized);
+};
+
+const assignedTripDirection = (trip: Trip): Direction =>
+  trip.schoolMine && trip.homeMine ? 'both' : trip.homeMine ? 'home' : 'school';
+
+const assignedTripStatus = (trip: Trip): TripStatus => {
+  const statuses = [
+    trip.schoolMine ? trip.schoolStatus : null,
+    trip.homeMine ? trip.homeStatus : null,
+  ].filter(Boolean) as TripStatus[];
+  return statuses.length === 1 ||
+    statuses.every((status) => status === statuses[0])
+    ? (statuses[0] ?? trip.status)
+    : trip.status;
+};
+
+const tripSortKey = (trip: Trip) =>
+  `${trip.serviceDate ?? trip.date}-${trip.time ?? '00:00'}`;
+
+function DriverTripListItem({
+  trip,
+  onOpen,
+}: {
+  trip: Trip;
+  onOpen: () => void;
+}) {
+  const direction = assignedTripDirection(trip);
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="group grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-[#d7dce6] bg-white/85 px-3 py-3 text-left transition hover:border-[#6C4BD3] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] sm:grid-cols-[150px_minmax(0,1fr)_auto] sm:px-4"
+        aria-label={`View trip for ${trip.children.join(' and ')} on ${formatTripDate(trip.serviceDate)}`}
+      >
+        <span className="col-span-1 text-xs font-extrabold text-[#526078] sm:col-auto">
+          {formatTripDate(trip.serviceDate)}
+        </span>
+        <span className="min-w-0 sm:col-start-2">
+          <strong className="text-wrap-safe block text-sm text-[#202A44]">
+            {trip.children.join(' & ')}
+          </strong>
+          <span className="mt-1 flex flex-wrap gap-1.5">
+            <Status status={assignedTripStatus(trip)} />
+            <DirectionBadge direction={direction} />
+          </span>
+        </span>
+        <ChevronRight
+          className="row-span-2 size-5 text-[#6C4BD3] transition-transform group-hover:translate-x-0.5 sm:row-span-1"
+          aria-hidden="true"
+        />
+      </button>
+    </li>
+  );
+}
+
+function DriverTripDialog({
+  trip,
+  driverId,
+  drivers,
+  transferTargets,
+  setTransferTargets,
+  updateTrip,
+  currentDublinTime,
+  isAdmin,
+  onAdminRemove,
+  onClose,
+}: {
+  trip: Trip;
+  driverId?: number;
+  drivers: Catalog['drivers'];
+  transferTargets: Record<string, number | undefined>;
+  setTransferTargets: React.Dispatch<
+    React.SetStateAction<Record<string, number | undefined>>
+  >;
+  updateTrip: TripUpdater;
+  currentDublinTime: ReturnType<typeof dublinDateTime>;
+  isAdmin: boolean;
+  onAdminRemove?: (trip: Trip) => Promise<void>;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+  const legs = (['school', 'home'] as const).filter(
+    (leg) =>
+      (leg === 'school' ? trip.schoolMine : trip.homeMine) &&
+      (trip.direction === 'both' || trip.direction === leg),
+  );
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      aria-labelledby="driver-trip-dialog-title"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-3xl overflow-hidden rounded-2xl border border-white/60 bg-[#fffdf7] p-0 text-[#202A44] shadow-2xl backdrop:bg-[#202A44]/55 backdrop:backdrop-blur-sm"
+    >
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 bg-[#202A44] px-4 py-4 text-white sm:px-5">
+        <div className="min-w-0">
+          <p className="text-xs font-extrabold uppercase tracking-[.14em] text-[#FFE66D]">
+            {formatTripDate(trip.serviceDate)}
+          </p>
+          <h2
+            id="driver-trip-dialog-title"
+            className="text-wrap-safe mt-1 font-heading text-xl font-black text-white"
+          >
+            {trip.children.join(' & ')}
+          </h2>
+          <p className="text-wrap-safe mt-1 text-sm text-white/75">
+            {trip.parent} · {trip.school} · {euro.format(trip.total)}
+          </p>
+        </div>
+        <button
+          type="button"
+          autoFocus
+          onClick={onClose}
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          aria-label="Close trip details"
+        >
+          <X className="size-5" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="max-h-[calc(100dvh-9rem)] overflow-y-auto p-3 sm:p-5">
+        <div className="grid gap-3">
+          {legs.map((leg) => {
+            const legStatus =
+              leg === 'school' ? trip.schoolStatus : trip.homeStatus;
+            const transferTo =
+              leg === 'school' ? trip.schoolTransferTo : trip.homeTransferTo;
+            const transferBy =
+              leg === 'school' ? trip.schoolTransferBy : trip.homeTransferBy;
+            const transferAt =
+              leg === 'school' ? trip.schoolTransferAt : trip.homeTransferAt;
+            const transferKey = `${trip.id}-${leg}`;
+            const assignedDriver =
+              leg === 'school' ? trip.schoolDriver : trip.homeDriver;
+            const replacementDrivers = drivers.filter(
+              (driver) => driver.id !== driverId,
+            );
+            const selectedReplacement = replacementDrivers.find(
+              (driver) => driver.id === transferTargets[transferKey],
+            );
+            const pickupTime =
+              leg === 'school' ? trip.time : trip.returnTime || trip.time;
+            const routeFrom =
+              leg === 'school'
+                ? `${trip.schoolPickupAddress || trip.address}${trip.schoolPickupEircode || trip.eircode ? `, ${trip.schoolPickupEircode || trip.eircode}` : ''}`
+                : `${trip.homePickupAddress || trip.schoolAddress || trip.school}${trip.homePickupEircode || trip.schoolEircode ? `, ${trip.homePickupEircode || trip.schoolEircode}` : ''}`;
+            const routeTo =
+              leg === 'school'
+                ? `${trip.schoolDestinationAddress || trip.schoolAddress || trip.school}${trip.schoolDestinationEircode || trip.schoolEircode ? `, ${trip.schoolDestinationEircode || trip.schoolEircode}` : ''}`
+                : `${trip.homeDestinationAddress || trip.address}${trip.homeDestinationEircode || trip.eircode ? `, ${trip.homeDestinationEircode || trip.eircode}` : ''}`;
+            const actionsAvailable =
+              isUpcomingTripLeg(trip, leg, currentDublinTime) &&
+              ['awaiting', 'accepted', 'declined'].includes(legStatus ?? '');
+            return (
+              <section
+                key={leg}
+                className="overflow-hidden rounded-xl border border-[#dfe4ec] bg-white"
+              >
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 px-3 py-3 ${leg === 'school' ? 'bg-[#FFE66D]' : 'bg-[#19C3C8]'}`}
+                >
+                  <span className="font-heading text-sm font-black text-[#202A44]">
+                    {directionStyle[leg].label}
+                  </span>
+                  <span className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-extrabold capitalize text-[#202A44]">
+                    {(legStatus || 'awaiting').replaceAll('_', ' ')}
+                  </span>
+                </div>
+                <div className="grid gap-3 p-3 text-sm text-[#526078] sm:grid-cols-2">
+                  <p className="flex items-center gap-2 font-bold">
+                    <Clock3
+                      className="size-4 shrink-0 text-[#FF6B2C]"
+                      aria-hidden="true"
+                    />{' '}
+                    Pickup at {formatClockTime(pickupTime)}
+                  </p>
+                  <p className="flex items-center gap-2 font-bold">
+                    <CarFront
+                      className="size-4 shrink-0 text-[#6C4BD3]"
+                      aria-hidden="true"
+                    />{' '}
+                    {assignedDriver || 'Awaiting assignment'}
+                  </p>
+                  <div className="text-wrap-safe flex items-start gap-2 rounded-lg bg-[#f8f9fc] p-3 sm:col-span-2">
+                    <MapPin
+                      className="mt-0.5 size-4 shrink-0 text-[#19C3C8]"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p>
+                        <strong className="text-[#202A44]">From:</strong>{' '}
+                        {routeFrom}
+                      </p>
+                      <p className="mt-1">
+                        <strong className="text-[#202A44]">To:</strong>{' '}
+                        {routeTo}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                {transferTo && transferBy && (
+                  <p className="mx-3 mb-3 rounded-lg bg-[#f0edff] px-3 py-2 text-xs font-bold leading-5 text-[#5a43b5]">
+                    Trip transferred to {transferTo} by {transferBy}
+                    {transferAt ? ` · ${formatDateTime(transferAt)}` : ''}
+                  </p>
+                )}
+                {actionsAvailable && (
+                  <div className="grid gap-2 border-t border-[#e7eaf0] p-3">
+                    {legStatus === 'awaiting' && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void updateTrip(
+                              trip.id,
+                              { status: 'accepted' },
+                              `${directionStyle[leg].short} trip accepted.`,
+                              leg,
+                            )
+                          }
+                          className="action-btn min-h-11 justify-center bg-[#2f6d3a] text-white"
+                        >
+                          <Check className="size-4" aria-hidden="true" /> Accept
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void updateTrip(
+                              trip.id,
+                              { status: 'declined' },
+                              `${directionStyle[leg].short} trip declined.`,
+                              leg,
+                            )
+                          }
+                          className="action-btn min-h-11 justify-center border border-[#e6a79e] bg-white text-[#a94335]"
+                        >
+                          <X className="size-4" aria-hidden="true" /> Decline
+                        </button>
+                      </div>
+                    )}
+                    <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                      <select
+                        aria-label={`New driver for ${directionStyle[leg].short}`}
+                        value={transferTargets[transferKey] ?? ''}
+                        disabled={!replacementDrivers.length}
+                        onChange={(event) =>
+                          setTransferTargets((current) => ({
+                            ...current,
+                            [transferKey]:
+                              Number(event.target.value) || undefined,
+                          }))
+                        }
+                        className="form-control min-w-0 w-full"
+                      >
+                        <option value="">
+                          {replacementDrivers.length
+                            ? 'Choose new driver'
+                            : 'No other driver available'}
+                        </option>
+                        {replacementDrivers.map((driver) => (
+                          <option key={driver.id} value={driver.id}>
+                            {driverLabel(driver)}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!selectedReplacement}
+                        onClick={() => {
+                          if (!selectedReplacement) return;
+                          void updateTrip(
+                            trip.id,
+                            {
+                              status: 'transferred',
+                              driver: selectedReplacement.fullName,
+                            },
+                            `Trip transferred to ${selectedReplacement.fullName}.`,
+                            leg,
+                            selectedReplacement.id,
+                            'transfer',
+                          );
+                        }}
+                        className="action-btn min-h-11 justify-center border border-[#ded5bd] bg-white disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        <ArrowRightLeft className="size-4" aria-hidden="true" />{' '}
+                        Transfer
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+        {isAdmin && onAdminRemove && (
+          <div className="mt-4 border-t border-[#eadfbd] pt-4">
+            <button
+              type="button"
+              onClick={() => void onAdminRemove(trip)}
+              className="action-btn w-full justify-center border border-[#e6a79e] bg-white text-[#a43f30] sm:w-auto"
+            >
+              <Trash2 className="size-4" aria-hidden="true" /> Remove trip
+              record
+            </button>
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+}
+
 function DriverDashboard({
   trips,
   driverId,
@@ -3593,6 +3964,8 @@ function DriverDashboard({
   drivers,
   fees,
   updateTrip,
+  isAdmin = false,
+  onAdminRemove,
 }: {
   trips: Trip[];
   driverId?: number;
@@ -3600,10 +3973,14 @@ function DriverDashboard({
   drivers: Catalog['drivers'];
   fees: FeeData;
   updateTrip: TripUpdater;
+  isAdmin?: boolean;
+  onAdminRemove?: (trip: Trip) => Promise<void>;
 }) {
   const [transferTargets, setTransferTargets] = useState<
     Record<string, number | undefined>
   >({});
+  const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
+  const [tripSearch, setTripSearch] = useState('');
   const [currentMinute, setCurrentMinute] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(
@@ -3614,15 +3991,19 @@ function DriverDashboard({
   }, []);
   const currentDublinTime = dublinDateTime(currentMinute);
   const driverTrips = trips.filter((trip) => trip.schoolMine || trip.homeMine);
-  const active = driverTrips.filter(
-    (trip) =>
-      (trip.schoolMine &&
-        ['awaiting', 'accepted'].includes(trip.schoolStatus ?? '') &&
-        isUpcomingTripLeg(trip, 'school', currentDublinTime)) ||
-      (trip.homeMine &&
-        ['awaiting', 'accepted'].includes(trip.homeStatus ?? '') &&
-        isUpcomingTripLeg(trip, 'home', currentDublinTime)),
-  );
+  const active = driverTrips
+    .filter(
+      (trip) =>
+        (trip.schoolMine &&
+          ['awaiting', 'accepted'].includes(trip.schoolStatus ?? '') &&
+          isUpcomingTripLeg(trip, 'school', currentDublinTime)) ||
+        (trip.homeMine &&
+          ['awaiting', 'accepted'].includes(trip.homeStatus ?? '') &&
+          isUpcomingTripLeg(trip, 'home', currentDublinTime)),
+    )
+    .sort((first, second) =>
+      tripSortKey(first).localeCompare(tripSortKey(second)),
+    );
   const unattendedTrips = driverTrips
     .filter(
       (trip) =>
@@ -3630,10 +4011,15 @@ function DriverDashboard({
         (trip.homeMine && trip.homeStatus === 'unattended'),
     )
     .sort((first, second) =>
-      `${second.serviceDate}-${second.time}`.localeCompare(
-        `${first.serviceDate}-${first.time}`,
-      ),
+      tripSortKey(second).localeCompare(tripSortKey(first)),
     );
+  const filteredActive = active.filter((trip) =>
+    tripMatchesSearch(trip, tripSearch),
+  );
+  const filteredUnattended = unattendedTrips.filter((trip) =>
+    tripMatchesSearch(trip, tripSearch),
+  );
+  const selectedTrip = driverTrips.find((trip) => trip.id === selectedTripId);
   const due = fees.fees
     .filter((fee) => ['due', 'part_paid'].includes(fee.status))
     .reduce((sum, fee) => sum + Number(fee.balance), 0);
@@ -3679,7 +4065,10 @@ function DriverDashboard({
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <Stat
           label="Pending requests"
-          value={String(active.filter((t) => t.status === 'awaiting').length)}
+          value={String(
+            active.filter((trip) => assignedTripStatus(trip) === 'awaiting')
+              .length,
+          )}
           icon={Bell}
           tone="orange"
         />
@@ -3699,250 +4088,83 @@ function DriverDashboard({
       <Card>
         <CardHeading
           title="Trip requests & upcoming route"
-          subtitle="New requests appear in your Zoomigo inbox."
+          subtitle="Select a trip to see route details and actions."
           badge={`${active.length} active`}
         />
-        <div className="mt-4 space-y-3">
-          {active.map((trip) => (
-            <div
+        <label className="relative mt-4 block">
+          <span className="sr-only">Search driver trips</span>
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6C4BD3]"
+            aria-hidden="true"
+          />
+          <input
+            value={tripSearch}
+            onChange={(event) => setTripSearch(event.target.value)}
+            placeholder="Search date, parent, child, school or status"
+            className="form-control w-full pl-10"
+            type="search"
+          />
+        </label>
+        <output
+          className="mt-2 block text-xs font-bold text-muted-foreground"
+          aria-live="polite"
+        >
+          {filteredActive.length}{' '}
+          {filteredActive.length === 1 ? 'trip' : 'trips'} shown
+        </output>
+        <ul className="mt-3 space-y-2">
+          {filteredActive.map((trip) => (
+            <DriverTripListItem
               key={trip.id}
-              className="overflow-hidden rounded-2xl border border-[#cfd5e2] bg-white/80 shadow-[0_8px_24px_rgba(32,42,68,.1)]"
-            >
-              <div className="flex flex-col gap-3 bg-[#202A44] px-4 py-3 text-white sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong className="text-base text-white">
-                      {trip.children.join(' & ')}
-                    </strong>
-                    <Status status={trip.status} />
-                    <DirectionBadge direction={trip.direction} />
-                  </div>
-                  <p className="mt-1 text-xs font-bold text-white/75">
-                    Parent: {trip.parent} · {trip.children.length}{' '}
-                    {trip.children.length === 1 ? 'child' : 'children'} ·{' '}
-                    {euro.format(trip.total)}
-                  </p>
-                </div>
-                <p className="flex shrink-0 items-center gap-1.5 text-xs font-extrabold text-white/85">
-                  <CalendarDays className="size-4 text-[#FFE66D]" />
-                  {formatTripDate(trip.serviceDate)}
-                </p>
-              </div>
-              <div className="grid gap-3 px-4 pb-4 pt-3 xl:grid-cols-2">
-                {(['school', 'home'] as const)
-                  .filter(
-                    (leg) =>
-                      (trip.direction === 'both' || trip.direction === leg) &&
-                      isUpcomingTripLeg(trip, leg, currentDublinTime),
-                  )
-                  .map((leg) => {
-                    const legStatus =
-                      leg === 'school' ? trip.schoolStatus : trip.homeStatus;
-                    const transferTo =
-                      leg === 'school'
-                        ? trip.schoolTransferTo
-                        : trip.homeTransferTo;
-                    const transferBy =
-                      leg === 'school'
-                        ? trip.schoolTransferBy
-                        : trip.homeTransferBy;
-                    const transferAt =
-                      leg === 'school'
-                        ? trip.schoolTransferAt
-                        : trip.homeTransferAt;
-                    const transferKey = `${trip.id}-${leg}`;
-                    const assignedDriver =
-                      leg === 'school' ? trip.schoolDriver : trip.homeDriver;
-                    const isMine =
-                      leg === 'school' ? trip.schoolMine : trip.homeMine;
-                    const replacementDrivers = drivers.filter(
-                      (driver) => driver.id !== driverId,
-                    );
-                    const selectedReplacement = replacementDrivers.find(
-                      (driver) => driver.id === transferTargets[transferKey],
-                    );
-                    const pickupTime =
-                      leg === 'school'
-                        ? trip.time
-                        : trip.returnTime || trip.time;
-                    const routeFrom =
-                      leg === 'school'
-                        ? `${trip.schoolPickupAddress || trip.address}${trip.schoolPickupEircode || trip.eircode ? `, ${trip.schoolPickupEircode || trip.eircode}` : ''}`
-                        : `${trip.homePickupAddress || trip.schoolAddress || trip.school}${trip.homePickupEircode || trip.schoolEircode ? `, ${trip.homePickupEircode || trip.schoolEircode}` : ''}`;
-                    const routeTo =
-                      leg === 'school'
-                        ? `${trip.schoolDestinationAddress || trip.schoolAddress || trip.school}${trip.schoolDestinationEircode || trip.schoolEircode ? `, ${trip.schoolDestinationEircode || trip.schoolEircode}` : ''}`
-                        : `${trip.homeDestinationAddress || trip.address}${trip.homeDestinationEircode || trip.eircode ? `, ${trip.homeDestinationEircode || trip.eircode}` : ''}`;
-                    return (
-                      <section
-                        key={leg}
-                        className="overflow-hidden rounded-xl border border-[#dfe4ec] bg-white/90"
-                      >
-                        <div
-                          className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 ${leg === 'school' ? 'bg-[#FFE66D] text-[#202A44]' : 'bg-[#19C3C8] text-[#202A44]'}`}
-                        >
-                          <span className="font-heading text-sm font-black">
-                            {directionStyle[leg].label}
-                          </span>
-                          <span className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-extrabold capitalize text-[#202A44]">
-                            {(legStatus || 'awaiting').replaceAll('_', ' ')}
-                          </span>
-                        </div>
-                        <div className="grid gap-3 p-3 text-xs text-[#526078] sm:grid-cols-2">
-                          <p className="flex items-center gap-1.5 font-bold">
-                            <CalendarDays className="size-3.5 shrink-0 text-[#6C4BD3]" />
-                            {formatTripDate(trip.serviceDate)}
-                          </p>
-                          <p className="flex items-center gap-1.5 font-bold">
-                            <Clock3 className="size-3.5 shrink-0 text-[#FF6B2C]" />
-                            Pickup at {formatClockTime(pickupTime)}
-                          </p>
-                          <div className="text-wrap-safe flex items-start gap-1.5 rounded-lg bg-[#f8f9fc] p-2 sm:col-span-2">
-                            <MapPin className="mt-0.5 size-3.5 shrink-0 text-[#19C3C8]" />
-                            <div className="min-w-0">
-                              <p>
-                                <strong className="text-[#202A44]">
-                                  From:
-                                </strong>{' '}
-                                {routeFrom}
-                              </p>
-                              <p className="mt-1">
-                                <strong className="text-[#202A44]">To:</strong>{' '}
-                                {routeTo}
-                              </p>
-                            </div>
-                          </div>
-                          <p className="text-wrap-safe flex items-center gap-1.5 font-bold sm:col-span-2">
-                            <CarFront className="size-3.5 shrink-0 text-[#FF6B2C]" />
-                            Driver: {assignedDriver || 'Awaiting assignment'}
-                            {isMine
-                              ? ' · Assigned to you'
-                              : assignedDriver
-                                ? ' · Managed by this driver'
-                                : ' · Assignment pending'}
-                          </p>
-                        </div>
-                        {transferTo && transferBy && (
-                          <p className="mx-3 mb-3 rounded-lg bg-[#f0edff] px-2.5 py-2 text-xs font-bold leading-5 text-[#5a43b5]">
-                            Trip transferred to {transferTo} by {transferBy}
-                            {transferAt
-                              ? ` · ${formatDateTime(transferAt)}`
-                              : ''}
-                          </p>
-                        )}
-                        {isMine && (
-                          <div className="grid gap-2 border-t border-[#e7eaf0] p-3">
-                            {legStatus === 'awaiting' && (
-                              <div className="grid grid-cols-2 gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void updateTrip(
-                                      trip.id,
-                                      { status: 'accepted' },
-                                      `${directionStyle[leg].short} trip accepted.`,
-                                      leg,
-                                    )
-                                  }
-                                  className="action-btn min-h-11 justify-center bg-[#2f6d3a] text-white"
-                                >
-                                  <Check className="size-4" /> Accept
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void updateTrip(
-                                      trip.id,
-                                      { status: 'declined' },
-                                      `${directionStyle[leg].short} trip declined.`,
-                                      leg,
-                                    )
-                                  }
-                                  className="action-btn min-h-11 justify-center border border-[#e6a79e] bg-white text-[#a94335]"
-                                >
-                                  <X className="size-4" /> Decline
-                                </button>
-                              </div>
-                            )}
-                            {['awaiting', 'accepted', 'declined'].includes(
-                              legStatus ?? '',
-                            ) && (
-                              <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                                <select
-                                  aria-label={`New driver for ${directionStyle[leg].short}`}
-                                  value={transferTargets[transferKey] ?? ''}
-                                  disabled={!replacementDrivers.length}
-                                  onChange={(event) =>
-                                    setTransferTargets((current) => ({
-                                      ...current,
-                                      [transferKey]:
-                                        Number(event.target.value) || undefined,
-                                    }))
-                                  }
-                                  className="form-control min-w-0 w-full"
-                                >
-                                  <option value="">
-                                    {replacementDrivers.length
-                                      ? 'Choose new driver'
-                                      : 'No other driver available'}
-                                  </option>
-                                  {replacementDrivers.map((driver) => (
-                                    <option key={driver.id} value={driver.id}>
-                                      {driverLabel(driver)}
-                                    </option>
-                                  ))}
-                                </select>
-                                <button
-                                  type="button"
-                                  disabled={!selectedReplacement}
-                                  onClick={() => {
-                                    if (!selectedReplacement) return;
-                                    void updateTrip(
-                                      trip.id,
-                                      {
-                                        status: 'transferred',
-                                        driver: selectedReplacement.fullName,
-                                      },
-                                      `Trip transferred to ${selectedReplacement.fullName}.`,
-                                      leg,
-                                      selectedReplacement.id,
-                                      'transfer',
-                                    );
-                                  }}
-                                  className="action-btn min-h-11 justify-center border border-[#ded5bd] bg-white disabled:cursor-not-allowed disabled:opacity-45"
-                                >
-                                  <ArrowRightLeft className="size-4" /> Transfer
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </section>
-                    );
-                  })}
-              </div>
-            </div>
+              trip={trip}
+              onOpen={() => setSelectedTripId(trip.id)}
+            />
           ))}
-          {!active.length && (
-            <p className="rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-8 text-center text-sm text-muted-foreground">
-              No active trip requests are assigned to you.
-            </p>
-          )}
-        </div>
+        </ul>
+        {!filteredActive.length && (
+          <p className="mt-3 rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-8 text-center text-sm text-muted-foreground">
+            {tripSearch
+              ? 'No active trips match your search.'
+              : 'No active trip requests are assigned to you.'}
+          </p>
+        )}
       </Card>
       {unattendedTrips.length > 0 && (
         <Card className="mt-5">
           <CardHeading
             title="Unattended trips"
-            subtitle="Pickup time passed without a completed trip. No fee is due for unattended directions."
+            subtitle="Pickup time passed without a completed trip. No fee is due."
             badge={`${unattendedTrips.length} unattended`}
           />
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            {unattendedTrips.map((trip) => (
-              <TripMini key={trip.id} trip={trip} />
+          <ul className="mt-4 space-y-2">
+            {filteredUnattended.map((trip) => (
+              <DriverTripListItem
+                key={trip.id}
+                trip={trip}
+                onOpen={() => setSelectedTripId(trip.id)}
+              />
             ))}
-          </div>
+          </ul>
+          {!filteredUnattended.length && (
+            <p className="mt-3 rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-6 text-center text-sm text-muted-foreground">
+              No unattended trips match your search.
+            </p>
+          )}
         </Card>
+      )}
+      {selectedTrip && (
+        <DriverTripDialog
+          trip={selectedTrip}
+          driverId={driverId}
+          drivers={drivers}
+          transferTargets={transferTargets}
+          setTransferTargets={setTransferTargets}
+          updateTrip={updateTrip}
+          currentDublinTime={currentDublinTime}
+          isAdmin={isAdmin}
+          onAdminRemove={onAdminRemove}
+          onClose={() => setSelectedTripId(null)}
+        />
       )}
     </>
   );
@@ -4350,23 +4572,23 @@ function AdminDashboard({
   trips,
   notify,
   onOpenParent,
+  onRemoveTrip,
 }: {
   trips: Trip[];
   notify: (message: string) => void;
   onOpenParent: () => void;
+  onRemoveTrip: (trip: Trip) => Promise<void>;
 }) {
   const [signups, setSignups] = useState<
     { id: number; fullName: string; email: string; role: Role; phone: string }[]
   >([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [tripSearch, setTripSearch] = useState('');
-  const filteredTrips = tripSearch
-    ? trips.filter((trip) =>
-        `${trip.school} ${trip.parent} ${trip.children.join(' ')} ${trip.driver}`
-          .toLowerCase()
-          .includes(tripSearch.toLowerCase()),
-      )
-    : trips;
+  const filteredTrips = trips
+    .filter((trip) => tripMatchesSearch(trip, tripSearch))
+    .sort((first, second) =>
+      tripSortKey(first).localeCompare(tripSortKey(second)),
+    );
   const loadSignups = async () => {
     const response = await fetch('/api/admin/signups');
     if (response.ok) setSignups(await response.json());
@@ -4478,14 +4700,19 @@ function AdminDashboard({
             <input
               value={tripSearch}
               onChange={(event) => setTripSearch(event.target.value)}
-              placeholder="Search by parent, child, school or driver"
+              placeholder="Search date, parent, child, school, driver or status"
               className="form-control mt-3"
+              type="search"
             />
           </Field>
         )}
         <div className="mt-4 grid gap-3 md:hidden">
           {filteredTrips.map((trip) => (
-            <AdminTripCard key={trip.id} trip={trip} />
+            <AdminTripCard
+              key={trip.id}
+              trip={trip}
+              onRemove={() => onRemoveTrip(trip)}
+            />
           ))}
         </div>
         <div className="mt-4 hidden overflow-x-auto md:block">
@@ -4497,6 +4724,9 @@ function AdminDashboard({
                 <th className="pb-3 font-extrabold">Driver</th>
                 <th className="pb-3 font-extrabold">Status</th>
                 <th className="pb-3 text-right font-extrabold">Total</th>
+                <th className="pb-3 pl-4 text-right font-extrabold">
+                  Admin action
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -4527,6 +4757,15 @@ function AdminDashboard({
                   <td className="py-3 text-right font-black">
                     {euro.format(trip.total)}
                   </td>
+                  <td className="py-3 pl-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => void onRemoveTrip(trip)}
+                      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#e6a79e] bg-white px-3 text-xs font-extrabold text-[#a43f30] transition hover:bg-[#fff4f1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a43f30]"
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" /> Remove
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -4542,7 +4781,13 @@ function AdminDashboard({
   );
 }
 
-function AdminTripCard({ trip }: { trip: Trip }) {
+function AdminTripCard({
+  trip,
+  onRemove,
+}: {
+  trip: Trip;
+  onRemove: () => Promise<void>;
+}) {
   return (
     <article className="overflow-hidden rounded-2xl border border-[#d6dce7] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.08)]">
       <div className="flex items-start justify-between gap-3 bg-[#202A44] px-4 py-3 text-white">
@@ -4581,9 +4826,13 @@ function AdminTripCard({ trip }: { trip: Trip }) {
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-[#eadfbd] pt-3 sm:col-span-2">
           <strong>{euro.format(trip.total)}</strong>
-          <span className="text-xs font-bold text-muted-foreground">
-            Read only
-          </span>
+          <button
+            type="button"
+            onClick={() => void onRemove()}
+            className="action-btn border border-[#e6a79e] bg-white text-[#a43f30]"
+          >
+            <Trash2 className="size-4" aria-hidden="true" /> Remove record
+          </button>
         </div>
       </div>
     </article>
