@@ -3786,32 +3786,62 @@ function DriverTripListItem({
   onOpen: () => void;
 }) {
   const direction = assignedTripDirection(trip);
+  const pickupTime =
+    direction === 'home'
+      ? trip.returnTime || trip.time
+      : direction === 'both'
+        ? `${formatClockTime(trip.time)} / ${formatClockTime(trip.returnTime || trip.time)}`
+        : trip.time;
   return (
     <li>
       <button
         type="button"
         onClick={onOpen}
-        className="group grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-[#d7dce6] bg-white/85 px-3 py-3 text-left transition hover:border-[#6C4BD3] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] sm:grid-cols-[150px_minmax(0,1fr)_auto] sm:px-4"
+        className="group grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-[#d7dce6] bg-white/85 px-3 py-3 text-left transition hover:border-[#6C4BD3] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] sm:grid-cols-[180px_minmax(0,1fr)_130px_140px_24px] sm:gap-3 sm:px-4"
         aria-label={`View trip for ${trip.children.join(' and ')} on ${formatTripDate(trip.serviceDate)}`}
       >
-        <span className="col-span-1 text-xs font-extrabold text-[#526078] sm:col-auto">
-          {formatTripDate(trip.serviceDate)}
-        </span>
-        <span className="min-w-0 sm:col-start-2">
+        <span className="col-start-1 row-start-1 min-w-0 sm:col-start-2">
           <strong className="text-wrap-safe block text-sm text-[#202A44]">
             {trip.children.join(' & ')}
           </strong>
-          <span className="mt-1 flex flex-wrap gap-1.5">
-            <Status status={assignedTripStatus(trip)} />
+        </span>
+        <span className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-[#526078] sm:col-start-1 sm:row-start-1 sm:block">
+          <span className="block font-extrabold text-[#202A44]">
+            {formatTripDate(trip.serviceDate)}
+          </span>
+          <span className="mt-0.5 block">
+            {direction === 'both' ? pickupTime : formatClockTime(pickupTime)}
+          </span>
+        </span>
+        <span className="col-span-2 col-start-1 row-start-3 flex flex-wrap gap-1.5 sm:contents">
+          <span className="sm:col-start-3 sm:row-start-1">
             <DirectionBadge direction={direction} />
+          </span>
+          <span className="sm:col-start-4 sm:row-start-1">
+            <Status status={assignedTripStatus(trip)} />
           </span>
         </span>
         <ChevronRight
-          className="row-span-2 size-5 text-[#6C4BD3] transition-transform group-hover:translate-x-0.5 sm:row-span-1"
+          className="col-start-2 row-span-2 row-start-1 size-5 justify-self-end text-[#6C4BD3] transition-transform group-hover:translate-x-0.5 sm:col-start-5 sm:row-span-1 sm:row-start-1"
           aria-hidden="true"
         />
       </button>
     </li>
+  );
+}
+
+function DriverTripListHeader() {
+  return (
+    <div
+      aria-hidden="true"
+      className="mt-3 hidden grid-cols-[180px_minmax(0,1fr)_130px_140px_24px] gap-3 border-b border-[#d7dce6] px-4 pb-2 text-[11px] font-black uppercase tracking-[.08em] text-[#68748a] sm:grid"
+    >
+      <span>Date & pickup</span>
+      <span>Child</span>
+      <span>Direction</span>
+      <span>Status</span>
+      <span />
+    </div>
   );
 }
 
@@ -4235,7 +4265,8 @@ function DriverDashboard({
           {filteredActive.length}{' '}
           {filteredActive.length === 1 ? 'trip' : 'trips'} shown
         </output>
-        <ul className="mt-3 space-y-2">
+        <DriverTripListHeader />
+        <ul className="mt-2 space-y-2">
           {filteredActive.map((trip) => (
             <DriverTripListItem
               key={trip.id}
@@ -4259,7 +4290,8 @@ function DriverDashboard({
             subtitle="Pickup time passed without a completed trip. No fee is due."
             badge={`${unattendedTrips.length} unattended`}
           />
-          <ul className="mt-4 space-y-2">
+          <DriverTripListHeader />
+          <ul className="mt-2 space-y-2">
             {filteredUnattended.map((trip) => (
               <DriverTripListItem
                 key={trip.id}
