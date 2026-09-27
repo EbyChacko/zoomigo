@@ -312,7 +312,117 @@ const ageFromDateOfBirth = (dateOfBirth?: string | null) => {
   return Number.isFinite(age) ? age : null;
 };
 
+type ConfirmationRequest = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+};
+
+function ConfirmationDialog({
+  request,
+  onConfirm,
+  onCancel,
+}: {
+  request: ConfirmationRequest;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="confirmation-dialog-title"
+      aria-describedby="confirmation-dialog-message"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-2xl border border-white/70 bg-[#fffdf7] p-0 text-[#202A44] shadow-2xl backdrop:bg-[#202A44]/55 backdrop:backdrop-blur-sm"
+    >
+      <div className="bg-[#202A44] px-5 py-4 text-white">
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#FF6B2C] text-white">
+            <AlertTriangle className="size-5" aria-hidden="true" />
+          </span>
+          <h2
+            id="confirmation-dialog-title"
+            className="font-heading text-xl font-black text-white"
+          >
+            {request.title}
+          </h2>
+        </div>
+      </div>
+      <div className="p-5">
+        <p
+          id="confirmation-dialog-message"
+          className="text-sm leading-6 text-[#526078]"
+        >
+          {request.message}
+        </p>
+        <div className="mt-5 grid gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            autoFocus
+            onClick={onCancel}
+            className="action-btn min-h-11 justify-center border border-[#cfd5e2] bg-white text-[#202A44] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3]"
+          >
+            Go back
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="action-btn min-h-11 justify-center bg-[#a43f30] text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a43f30]"
+          >
+            {request.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function useConfirmationDialog() {
+  const [request, setRequest] = useState<ConfirmationRequest | null>(null);
+  const resolverRef = useRef<((confirmed: boolean) => void) | null>(null);
+  const confirmAction = useCallback((nextRequest: ConfirmationRequest) => {
+    resolverRef.current?.(false);
+    return new Promise<boolean>((resolve) => {
+      resolverRef.current = resolve;
+      setRequest(nextRequest);
+    });
+  }, []);
+  const finish = useCallback((confirmed: boolean) => {
+    resolverRef.current?.(confirmed);
+    resolverRef.current = null;
+    setRequest(null);
+  }, []);
+  useEffect(
+    () => () => {
+      resolverRef.current?.(false);
+    },
+    [],
+  );
+  return {
+    confirmAction,
+    confirmationDialog: request ? (
+      <ConfirmationDialog
+        request={request}
+        onConfirm={() => finish(true)}
+        onCancel={() => finish(false)}
+      />
+    ) : null,
+  };
+}
+
 export default function HomePage() {
+  const { confirmAction, confirmationDialog } = useConfirmationDialog();
   const [session, setSession] = useState<Session>({ status: 'loading' });
   const [trips, setTrips] = useState<Trip[]>([]);
   const [catalog, setCatalog] = useState<Catalog>({
@@ -521,9 +631,11 @@ export default function HomePage() {
 
   const cancelBooking = async (trip: Trip) => {
     if (
-      !window.confirm(
-        `Cancel the booking for ${trip.children.join(' & ')} on ${formatTripDate(trip.serviceDate)}? The assigned driver will be notified.`,
-      )
+      !(await confirmAction({
+        title: 'Cancel this booking?',
+        message: `Cancel the booking for ${trip.children.join(' & ')} on ${formatTripDate(trip.serviceDate)}? The assigned driver will be notified.`,
+        confirmLabel: 'Cancel booking',
+      }))
     )
       return;
     const response = await fetch(`/api/trips/${trip.id}`, { method: 'DELETE' });
@@ -538,9 +650,11 @@ export default function HomePage() {
 
   const removeTripRecord = async (trip: Trip) => {
     if (
-      !window.confirm(
-        `Permanently remove the ${formatTripDate(trip.serviceDate)} booking for ${trip.children.join(' & ')}? This admin-only action cannot be undone.`,
-      )
+      !(await confirmAction({
+        title: 'Remove this trip record?',
+        message: `Permanently remove the ${formatTripDate(trip.serviceDate)} booking for ${trip.children.join(' & ')}? This admin-only action cannot be undone.`,
+        confirmLabel: 'Remove trip',
+      }))
     )
       return;
     const response = await fetch(`/api/trips/${trip.id}?adminRemove=true`, {
@@ -717,6 +831,7 @@ export default function HomePage() {
           {toast}
         </output>
       )}
+      {confirmationDialog}
     </main>
   );
 }
@@ -1860,6 +1975,7 @@ function ChildrenDashboard({
   onSaved: () => Promise<void>;
   notify: (message: string) => void;
 }) {
+  const { confirmAction, confirmationDialog } = useConfirmationDialog();
   const [showForm, setShowForm] = useState(children.length === 0);
   const [editingChild, setEditingChild] = useState<ChildProfile | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1887,9 +2003,11 @@ function ChildrenDashboard({
 
   const removeStudent = async (child: ChildProfile) => {
     if (
-      !window.confirm(
-        `Remove ${child.fullName}'s profile? Historical trips and payments will be kept.`,
-      )
+      !(await confirmAction({
+        title: 'Remove this child profile?',
+        message: `Remove ${child.fullName}'s profile? Historical trips and payments will be kept.`,
+        confirmLabel: 'Remove child',
+      }))
     )
       return;
     const response = await fetch('/api/children', {
@@ -2202,6 +2320,7 @@ function ChildrenDashboard({
           </p>
         </Card>
       ) : null}
+      {confirmationDialog}
     </>
   );
 }
@@ -2402,6 +2521,7 @@ function FeesDashboard({
   onSaved: () => Promise<void>;
   notify: (message: string) => void;
 }) {
+  const { confirmAction, confirmationDialog } = useConfirmationDialog();
   const [receiptAccountKey, setReceiptAccountKey] = useState('');
   const [receiptAmount, setReceiptAmount] = useState('');
   const [selectedDriverKey, setSelectedDriverKey] = useState('');
@@ -2649,9 +2769,11 @@ function FeesDashboard({
 
   const voidFee = async (fee: FeeRecord) => {
     if (
-      !window.confirm(
-        `Void the ${euro.format(fee.amount)} fee for ${fee.childName}? Use this only when the accepted trip was not run.`,
-      )
+      !(await confirmAction({
+        title: 'Void this trip fee?',
+        message: `Void the ${euro.format(fee.amount)} fee for ${fee.childName}? Use this only when the accepted trip was not run.`,
+        confirmLabel: 'Void fee',
+      }))
     )
       return;
     const response = await fetch('/api/fees', {
@@ -2951,6 +3073,7 @@ function FeesDashboard({
           )}
         </div>
       </Card>
+      {confirmationDialog}
     </>
   );
 }
@@ -4179,6 +4302,7 @@ function AdminSchoolsPage({
   onSaved: () => Promise<void>;
   notify: (message: string) => void;
 }) {
+  const { confirmAction, confirmationDialog } = useConfirmationDialog();
   const [selectedId, setSelectedId] = useState('new');
   const [saving, setSaving] = useState(false);
   const selectedSchool = catalog.schools.find(
@@ -4216,9 +4340,11 @@ function AdminSchoolsPage({
   };
   const removeSchool = async (school: Catalog['schools'][number]) => {
     if (
-      !window.confirm(
-        `Remove ${school.name}? Historical trips and fees will be kept, but it will no longer appear in new child profiles.`,
-      )
+      !(await confirmAction({
+        title: 'Remove this school?',
+        message: `Remove ${school.name}? Historical trips and fees will be kept, but it will no longer appear in new child profiles.`,
+        confirmLabel: 'Remove school',
+      }))
     )
       return;
     const response = await fetch('/api/admin/schools', {
@@ -4416,11 +4542,13 @@ function AdminSchoolsPage({
           )}
         </div>
       </Card>
+      {confirmationDialog}
     </>
   );
 }
 
 function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
+  const { confirmAction, confirmationDialog } = useConfirmationDialog();
   const [accounts, setAccounts] = useState<
     {
       id: number;
@@ -4469,9 +4597,11 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
   };
   const removeAccount = async (account: (typeof accounts)[number]) => {
     if (
-      !window.confirm(
-        `Remove ${account.fullName}'s account? They will be signed out and unable to log in. Historical records will be kept.`,
-      )
+      !(await confirmAction({
+        title: 'Remove this account?',
+        message: `Remove ${account.fullName}'s account? They will be signed out and unable to log in. Historical records will be kept.`,
+        confirmLabel: 'Remove account',
+      }))
     )
       return;
     const response = await fetch('/api/admin/users', {
@@ -4564,6 +4694,7 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
           )}
         </div>
       </Card>
+      {confirmationDialog}
     </>
   );
 }
