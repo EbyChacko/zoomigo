@@ -25,6 +25,16 @@ export async function PATCH(request: Request) {
         { error: 'Invalid approval decision.' },
         { status: 400 },
       );
+    const pendingSignup = await env.DB.prepare(
+      "SELECT id, created_at AS createdAt FROM users WHERE id=? AND approval_status='pending'",
+    )
+      .bind(body.userId)
+      .first<{ id: number; createdAt: number }>();
+    if (!pendingSignup)
+      return Response.json(
+        { error: 'Signup was already reviewed.' },
+        { status: 409 },
+      );
     const approved = body.decision === 'approve';
     const result = await env.DB.prepare(
       "UPDATE users SET active = ?, approval_status = ? WHERE id = ? AND approval_status = 'pending'",
@@ -51,6 +61,9 @@ export async function PATCH(request: Request) {
       env.DB.prepare(
         "INSERT INTO audit_events (actor_user_id, entity_type, entity_id, action, details_json, created_at) VALUES (?, 'user', ?, ?, '{}', ?)",
       ).bind(admin.id, body.userId, approved ? 'approved' : 'rejected', now),
+      env.DB.prepare(
+        "UPDATE notifications SET status='read', read_at=? WHERE title='New verified signup awaiting approval' AND created_at=? AND status!='read'",
+      ).bind(now, pendingSignup.createdAt),
     ]);
     return Response.json({ ok: true });
   } catch (error) {

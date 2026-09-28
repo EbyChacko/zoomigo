@@ -807,6 +807,7 @@ export default function HomePage() {
               notify={notify}
               onOpenParent={() => navigate('parent-booking')}
               onRemoveTrip={removeTripRecord}
+              onApprovalReviewed={loadApp}
             />
           )}
         </section>
@@ -4134,6 +4135,9 @@ function DriverDashboard({
   >({});
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
   const [tripSearch, setTripSearch] = useState('');
+  const [selectedDriverDate, setSelectedDriverDate] = useState<Date>(
+    () => new Date(),
+  );
   const [currentMinute, setCurrentMinute] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(
@@ -4157,20 +4161,46 @@ function DriverDashboard({
     .sort((first, second) =>
       tripSortKey(first).localeCompare(tripSortKey(second)),
     );
-  const unattendedTrips = driverTrips
+  const selectedDriverDateKey = `${selectedDriverDate.getFullYear()}-${String(selectedDriverDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDriverDate.getDate()).padStart(2, '0')}`;
+  const selectedDateTrips = driverTrips
     .filter(
       (trip) =>
-        (trip.schoolMine && trip.schoolStatus === 'unattended') ||
-        (trip.homeMine && trip.homeStatus === 'unattended'),
+        trip.serviceDate === selectedDriverDateKey &&
+        tripMatchesSearch(trip, tripSearch),
     )
     .sort((first, second) =>
-      tripSortKey(second).localeCompare(tripSortKey(first)),
+      tripSortKey(first).localeCompare(tripSortKey(second)),
     );
-  const filteredActive = active.filter((trip) =>
-    tripMatchesSearch(trip, tripSearch),
-  );
-  const filteredUnattended = unattendedTrips.filter((trip) =>
-    tripMatchesSearch(trip, tripSearch),
+  const statusesByDate = driverTrips.reduce((dates, trip) => {
+    if (!trip.serviceDate) return dates;
+    const statuses = dates.get(trip.serviceDate) ?? [];
+    statuses.push(assignedTripStatus(trip));
+    dates.set(trip.serviceDate, statuses);
+    return dates;
+  }, new Map<string, TripStatus[]>());
+  const driverTripDates = Array.from(statusesByDate.entries()).reduce(
+    (dates, [serviceDate, statuses]) => {
+      const [year, month, day] = serviceDate.split('-').map(Number);
+      if (!year || !month || !day) return dates;
+      const date = new Date(year, month - 1, day);
+      if (
+        statuses.some((status) => ['awaiting', 'transferred'].includes(status))
+      ) {
+        dates.awaiting.push(date);
+      } else if (
+        statuses.some((status) => ['accepted', 'completed'].includes(status))
+      ) {
+        dates.confirmed.push(date);
+      } else {
+        dates.unavailable.push(date);
+      }
+      return dates;
+    },
+    {
+      confirmed: [] as Date[],
+      awaiting: [] as Date[],
+      unavailable: [] as Date[],
+    },
   );
   const selectedTrip = driverTrips.find((trip) => trip.id === selectedTripId);
   const due = fees.fees
@@ -4208,6 +4238,90 @@ function DriverDashboard({
           </span>
         }
       />
+      <Card className="mb-5">
+        <div className="grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <section className="min-w-0 lg:border-r lg:border-[#ded9c9] lg:pr-5">
+            <CardHeading
+              title="Choose a date"
+              subtitle="Dates with assigned trips have a coloured marker."
+              badge={new Intl.DateTimeFormat('en-IE', {
+                month: 'long',
+              }).format(selectedDriverDate)}
+            />
+            <Calendar
+              mode="single"
+              required
+              selected={selectedDriverDate}
+              onSelect={(date) => {
+                if (date) setSelectedDriverDate(date);
+              }}
+              modifiers={{
+                bookingConfirmed: driverTripDates.confirmed,
+                bookingAwaiting: driverTripDates.awaiting,
+                bookingUnavailable: driverTripDates.unavailable,
+              }}
+              modifiersClassNames={{
+                bookingConfirmed: 'booking-dot booking-dot-confirmed',
+                bookingAwaiting: 'booking-dot booking-dot-awaiting',
+                bookingUnavailable: 'booking-dot booking-dot-unavailable',
+              }}
+              className="zoomigo-calendar mx-auto mt-3 w-fit max-w-full p-0 [--cell-size:36px] sm:[--cell-size:38px]"
+              classNames={{
+                root: 'mx-auto w-fit max-w-full',
+                month: 'flex w-fit flex-col gap-2',
+                month_grid: 'w-fit',
+                weekdays: 'grid grid-cols-7',
+                week: 'mt-1 grid grid-cols-7',
+                today: 'calendar-today',
+                selected: 'calendar-selected',
+              }}
+            />
+            <div className="mt-3 flex flex-wrap gap-3 border-t border-border pt-2.5 text-xs font-bold text-muted-foreground">
+              <Legend color="#19C3C8" label="Accepted" />
+              <Legend color="#FF6B2C" label="Awaiting" />
+              <Legend color="#6C4BD3" label="Closed / unavailable" />
+            </div>
+          </section>
+          <section className="min-w-0">
+            <CardHeading
+              title={`Trips on ${formatTripDate(selectedDriverDateKey)}`}
+              subtitle="Select a child to view the route and available actions."
+              badge={`${selectedDateTrips.length} ${selectedDateTrips.length === 1 ? 'trip' : 'trips'}`}
+            />
+            <label className="relative mt-4 block">
+              <span className="sr-only">Search trips on selected date</span>
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6C4BD3]"
+                aria-hidden="true"
+              />
+              <input
+                value={tripSearch}
+                onChange={(event) => setTripSearch(event.target.value)}
+                placeholder="Search parent, child, school or status"
+                className="form-control w-full pl-10"
+                type="search"
+              />
+            </label>
+            <DriverTripListHeader />
+            <ul className="mt-2 space-y-2">
+              {selectedDateTrips.map((trip) => (
+                <DriverTripListItem
+                  key={trip.id}
+                  trip={trip}
+                  onOpen={() => setSelectedTripId(trip.id)}
+                />
+              ))}
+            </ul>
+            {!selectedDateTrips.length && (
+              <p className="mt-3 rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-8 text-center text-sm text-muted-foreground">
+                {tripSearch
+                  ? 'No assigned trips match your search on this date.'
+                  : 'No children are assigned to you on this date.'}
+              </p>
+            )}
+          </section>
+        </div>
+      </Card>
       {tomorrowTrip && (
         <TomorrowCard
           accountRole="driver"
@@ -4238,75 +4352,6 @@ function DriverDashboard({
           tone="blue"
         />
       </div>
-      <Card>
-        <CardHeading
-          title="Trip requests & upcoming route"
-          subtitle="Select a trip to see route details and actions."
-          badge={`${active.length} active`}
-        />
-        <label className="relative mt-4 block">
-          <span className="sr-only">Search driver trips</span>
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6C4BD3]"
-            aria-hidden="true"
-          />
-          <input
-            value={tripSearch}
-            onChange={(event) => setTripSearch(event.target.value)}
-            placeholder="Search date, parent, child, school or status"
-            className="form-control w-full pl-10"
-            type="search"
-          />
-        </label>
-        <output
-          className="mt-2 block text-xs font-bold text-muted-foreground"
-          aria-live="polite"
-        >
-          {filteredActive.length}{' '}
-          {filteredActive.length === 1 ? 'trip' : 'trips'} shown
-        </output>
-        <DriverTripListHeader />
-        <ul className="mt-2 space-y-2">
-          {filteredActive.map((trip) => (
-            <DriverTripListItem
-              key={trip.id}
-              trip={trip}
-              onOpen={() => setSelectedTripId(trip.id)}
-            />
-          ))}
-        </ul>
-        {!filteredActive.length && (
-          <p className="mt-3 rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-8 text-center text-sm text-muted-foreground">
-            {tripSearch
-              ? 'No active trips match your search.'
-              : 'No active trip requests are assigned to you.'}
-          </p>
-        )}
-      </Card>
-      {unattendedTrips.length > 0 && (
-        <Card className="mt-5">
-          <CardHeading
-            title="Unattended trips"
-            subtitle="Pickup time passed without a completed trip. No fee is due."
-            badge={`${unattendedTrips.length} unattended`}
-          />
-          <DriverTripListHeader />
-          <ul className="mt-2 space-y-2">
-            {filteredUnattended.map((trip) => (
-              <DriverTripListItem
-                key={trip.id}
-                trip={trip}
-                onOpen={() => setSelectedTripId(trip.id)}
-              />
-            ))}
-          </ul>
-          {!filteredUnattended.length && (
-            <p className="mt-3 rounded-xl border border-dashed border-[#d7dce5] bg-white/60 px-4 py-6 text-center text-sm text-muted-foreground">
-              No unattended trips match your search.
-            </p>
-          )}
-        </Card>
-      )}
       {selectedTrip && (
         <DriverTripDialog
           trip={selectedTrip}
@@ -4736,11 +4781,13 @@ function AdminDashboard({
   notify,
   onOpenParent,
   onRemoveTrip,
+  onApprovalReviewed,
 }: {
   trips: Trip[];
   notify: (message: string) => void;
   onOpenParent: () => void;
   onRemoveTrip: (trip: Trip) => Promise<void>;
+  onApprovalReviewed: () => Promise<void>;
 }) {
   const [signups, setSignups] = useState<
     { id: number; fullName: string; email: string; role: Role; phone: string }[]
@@ -4771,7 +4818,7 @@ function AdminDashboard({
       body: JSON.stringify({ userId, decision }),
     });
     if (response.ok) {
-      await loadSignups();
+      await Promise.all([loadSignups(), onApprovalReviewed()]);
       notify(`Signup ${decision === 'approve' ? 'approved' : 'rejected'}.`);
     } else notify('This signup could not be updated.');
   };
