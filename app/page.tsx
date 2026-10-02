@@ -3798,15 +3798,15 @@ function DriverTripListItem({
       <button
         type="button"
         onClick={onOpen}
-        className="group grid min-h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-[#d7dce6] bg-white/85 px-3 py-3 text-left transition hover:border-[#6C4BD3] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] sm:grid-cols-[180px_minmax(0,1fr)_130px_140px_24px] sm:gap-3 sm:px-4"
+        className="group grid min-h-[76px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-[#d7dce6] bg-white/85 px-3 py-3 text-left transition hover:border-[#6C4BD3] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] md:grid-cols-[minmax(145px,.9fr)_minmax(140px,1fr)_minmax(190px,1.25fr)_24px] md:gap-3 md:px-4"
         aria-label={`View trip for ${trip.children.join(' and ')} on ${formatTripDate(trip.serviceDate)}`}
       >
-        <span className="col-start-1 row-start-1 min-w-0 sm:col-start-2">
+        <span className="col-start-1 row-start-1 min-w-0 md:col-start-2">
           <strong className="text-wrap-safe block text-sm text-[#202A44]">
             {trip.children.join(' & ')}
           </strong>
         </span>
-        <span className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-[#526078] sm:col-start-1 sm:row-start-1 sm:block">
+        <span className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-[#526078] md:col-start-1 md:row-start-1 md:block">
           <span className="block font-extrabold text-[#202A44]">
             {formatTripDate(trip.serviceDate)}
           </span>
@@ -3814,16 +3814,16 @@ function DriverTripListItem({
             {direction === 'both' ? pickupTime : formatClockTime(pickupTime)}
           </span>
         </span>
-        <span className="col-span-2 col-start-1 row-start-3 flex flex-wrap gap-1.5 sm:contents">
-          <span className="sm:col-start-3 sm:row-start-1">
+        <span className="col-span-2 col-start-1 row-start-3 flex flex-wrap gap-1.5 md:col-span-1 md:col-start-3 md:row-start-1 md:items-center md:gap-2">
+          <span>
             <DirectionBadge direction={direction} />
           </span>
-          <span className="sm:col-start-4 sm:row-start-1">
+          <span>
             <Status status={assignedTripStatus(trip)} />
           </span>
         </span>
         <ChevronRight
-          className="col-start-2 row-span-2 row-start-1 size-5 justify-self-end text-[#6C4BD3] transition-transform group-hover:translate-x-0.5 sm:col-start-5 sm:row-span-1 sm:row-start-1"
+          className="col-start-2 row-span-2 row-start-1 size-5 justify-self-end text-[#6C4BD3] transition-transform group-hover:translate-x-0.5 md:col-start-4 md:row-span-1 md:row-start-1"
           aria-hidden="true"
         />
       </button>
@@ -3835,12 +3835,11 @@ function DriverTripListHeader() {
   return (
     <div
       aria-hidden="true"
-      className="mt-3 hidden grid-cols-[180px_minmax(0,1fr)_130px_140px_24px] gap-3 border-b border-[#d7dce6] px-4 pb-2 text-[11px] font-black uppercase tracking-[.08em] text-[#68748a] sm:grid"
+      className="mt-3 hidden grid-cols-[minmax(145px,.9fr)_minmax(140px,1fr)_minmax(190px,1.25fr)_24px] gap-3 border-b border-[#d7dce6] px-4 pb-2 text-[11px] font-black uppercase tracking-[.08em] text-[#68748a] md:grid"
     >
       <span>Date & pickup</span>
       <span>Child</span>
-      <span>Direction</span>
-      <span>Status</span>
+      <span>Direction & status</span>
       <span />
     </div>
   );
@@ -4239,8 +4238,8 @@ function DriverDashboard({
         }
       />
       <Card className="mb-5">
-        <div className="grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <section className="min-w-0 lg:border-r lg:border-[#ded9c9] lg:pr-5">
+        <div className="grid items-start gap-5 2xl:grid-cols-[320px_minmax(0,1fr)]">
+          <section className="min-w-0 2xl:border-r 2xl:border-[#ded9c9] 2xl:pr-5">
             <CardHeading
               title="Choose a date"
               subtitle="Dates with assigned trips have a coloured marker."
@@ -4265,7 +4264,7 @@ function DriverDashboard({
                 bookingAwaiting: 'booking-dot booking-dot-awaiting',
                 bookingUnavailable: 'booking-dot booking-dot-unavailable',
               }}
-              className="zoomigo-calendar mx-auto mt-3 w-fit max-w-full p-0 [--cell-size:36px] sm:[--cell-size:38px]"
+              className="zoomigo-calendar mx-auto mt-3 w-fit max-w-full p-0 [--cell-size:34px] sm:[--cell-size:38px]"
               classNames={{
                 root: 'mx-auto w-fit max-w-full',
                 month: 'flex w-fit flex-col gap-2',
@@ -4639,6 +4638,10 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
     }[]
   >([]);
   const [loading, setLoading] = useState(true);
+  const [accountSearch, setAccountSearch] = useState('');
+  const [accountRoleFilter, setAccountRoleFilter] = useState<
+    'all' | 'parent' | 'driver'
+  >('all');
   const loadAccounts = async () => {
     const response = await fetch('/api/admin/users');
     if (response.ok) setAccounts(await response.json());
@@ -4694,6 +4697,29 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
     await loadAccounts();
     notify('Account removed. Historical records were kept.');
   };
+  const managedAccounts = accounts.filter(
+    (account) => account.role !== 'admin',
+  );
+  const normalizedAccountSearch = accountSearch.trim().toLowerCase();
+  const filteredAccounts = managedAccounts.filter((account) => {
+    const matchesRole =
+      accountRoleFilter === 'all' || account.role === accountRoleFilter;
+    const matchesSearch =
+      !normalizedAccountSearch ||
+      [
+        account.fullName,
+        account.email,
+        account.phone,
+        account.address,
+        account.eircode,
+        account.role,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(normalizedAccountSearch);
+    return matchesRole && matchesSearch;
+  });
   return (
     <>
       <PageTitle
@@ -4705,63 +4731,121 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
         <CardHeading
           title="User accounts"
           subtitle="The main administrator account is protected from this list."
-          badge={`${accounts.filter((account) => account.role !== 'admin').length} accounts`}
+          badge={`${managedAccounts.length} accounts`}
         />
+        <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+          <label className="block min-w-0">
+            <span className="mb-2 block text-sm font-extrabold text-[#202A44]">
+              Search accounts
+            </span>
+            <span className="relative block">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6C4BD3]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={accountSearch}
+                onChange={(event) => setAccountSearch(event.target.value)}
+                placeholder="Search name, email, phone or address"
+                className="form-control w-full pl-10"
+              />
+            </span>
+          </label>
+          <fieldset className="min-w-0">
+            <legend className="mb-2 text-sm font-extrabold text-[#202A44]">
+              Account type
+            </legend>
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#efedf4] p-1">
+              {(
+                [
+                  ['all', 'All'],
+                  ['parent', 'Parents'],
+                  ['driver', 'Drivers'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={accountRoleFilter === value}
+                  onClick={() => setAccountRoleFilter(value)}
+                  className={`min-h-11 rounded-lg px-3 text-sm font-extrabold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] ${
+                    accountRoleFilter === value
+                      ? 'bg-[#202A44] text-white shadow-sm'
+                      : 'text-[#526078] hover:bg-white/75 hover:text-[#202A44]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+        <p
+          className="mt-3 text-xs font-bold text-muted-foreground"
+          aria-live="polite"
+        >
+          Showing {filteredAccounts.length} of {managedAccounts.length} accounts
+        </p>
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
-          {accounts
-            .filter((account) => account.role !== 'admin')
-            .map((account) => (
-              <article
-                key={account.id}
-                className="overflow-hidden rounded-2xl border border-[#ddd5f1] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3 bg-[#6C4BD3] p-4 text-white">
-                  <div className="min-w-0">
-                    <h2 className="text-wrap-safe font-heading text-base font-black text-white">
-                      {account.fullName}
-                    </h2>
-                    <p className="text-wrap-safe text-sm text-white/75">
-                      {account.email}
-                    </p>
-                    <p className="text-wrap-safe mt-1 text-xs text-white/75">
-                      {account.phone || 'No phone'} ·{' '}
-                      {account.address || 'No address'} {account.eircode || ''}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-[#e4f2cd] px-2.5 py-1 text-xs font-black capitalize text-[#2f6d3a]">
-                    {account.active ? account.role : 'inactive'}
-                  </span>
+          {filteredAccounts.map((account) => (
+            <article
+              key={account.id}
+              className="overflow-hidden rounded-2xl border border-[#ddd5f1] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 bg-[#6C4BD3] p-4 text-white">
+                <div className="min-w-0">
+                  <h2 className="text-wrap-safe font-heading text-base font-black text-white">
+                    {account.fullName}
+                  </h2>
+                  <p className="text-wrap-safe text-sm text-white/75">
+                    {account.email}
+                  </p>
+                  <p className="text-wrap-safe mt-1 text-xs text-white/75">
+                    {account.phone || 'No phone'} ·{' '}
+                    {account.address || 'No address'} {account.eircode || ''}
+                  </p>
                 </div>
-                <div className="flex flex-col gap-2 p-4 sm:flex-row">
-                  <select
-                    aria-label={`Change role for ${account.fullName}`}
-                    value={account.role}
-                    onChange={(event) =>
-                      void updateAccount(account, {
-                        role: event.target.value as Role,
-                      })
-                    }
-                    className="form-control min-h-11 flex-1"
-                  >
-                    <option value="parent">Parent</option>
-                    <option value="driver">Driver</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="action-btn border border-[#e7c4bb] bg-white text-[#a43f30]"
-                    onClick={() => void removeAccount(account)}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" /> Remove
-                    account
-                  </button>
-                </div>
-              </article>
-            ))}
+                <span className="rounded-full bg-[#e4f2cd] px-2.5 py-1 text-xs font-black capitalize text-[#2f6d3a]">
+                  {account.active ? account.role : 'inactive'}
+                </span>
+              </div>
+              <div className="flex flex-col gap-2 p-4 sm:flex-row">
+                <select
+                  aria-label={`Change role for ${account.fullName}`}
+                  value={account.role}
+                  onChange={(event) =>
+                    void updateAccount(account, {
+                      role: event.target.value as Role,
+                    })
+                  }
+                  className="form-control min-h-11 flex-1"
+                >
+                  <option value="parent">Parent</option>
+                  <option value="driver">Driver</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button
+                  type="button"
+                  className="action-btn border border-[#e7c4bb] bg-white text-[#a43f30]"
+                  onClick={() => void removeAccount(account)}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" /> Remove
+                  account
+                </button>
+              </div>
+            </article>
+          ))}
+          {!loading && !managedAccounts.length && (
+            <p className="rounded-2xl bg-muted p-5 text-sm text-muted-foreground">
+              No parent or driver accounts have been approved yet.
+            </p>
+          )}
           {!loading &&
-            !accounts.some((account) => account.role !== 'admin') && (
-              <p className="rounded-2xl bg-muted p-5 text-sm text-muted-foreground">
-                No parent or driver accounts have been approved yet.
+            managedAccounts.length > 0 &&
+            !filteredAccounts.length && (
+              <p className="rounded-2xl border border-dashed border-[#d7dce5] bg-white/60 p-5 text-sm text-muted-foreground lg:col-span-2">
+                No accounts match this search and account type.
               </p>
             )}
           {loading && (
