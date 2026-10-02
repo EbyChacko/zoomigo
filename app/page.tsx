@@ -96,6 +96,13 @@ type ChildProfile = {
   photoUrl?: string | null;
 };
 
+type AdminChildProfile = ChildProfile & {
+  parentId: number;
+  parentName: string;
+  parentEmail: string;
+  parentPhone?: string | null;
+};
+
 type FeeRecord = {
   id: number;
   tripId: number;
@@ -255,6 +262,7 @@ const driverLabel = (driver: Catalog['drivers'][number]) =>
   driver.role === 'admin' ? `${driver.fullName} (Admin)` : driver.fullName;
 
 const dateFormatter = new Intl.DateTimeFormat('en-IE', {
+  weekday: 'short',
   day: '2-digit',
   month: 'short',
   year: 'numeric',
@@ -284,6 +292,7 @@ const formatClockTime = (time?: string) => {
 const formatDateTime = (value: number | string | Date) =>
   normalizeAmPm(
     new Intl.DateTimeFormat('en-IE', {
+      weekday: 'short',
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -311,6 +320,35 @@ const ageFromDateOfBirth = (dateOfBirth?: string | null) => {
   if (month < birthMonth || (month === birthMonth && day < birthDay)) age -= 1;
   return Number.isFinite(age) ? age : null;
 };
+
+function DateInputWithWeekday({
+  defaultValue,
+  max,
+}: {
+  defaultValue?: string | null;
+  max?: string;
+}) {
+  const [value, setValue] = useState(defaultValue ?? '');
+  return (
+    <>
+      <input
+        name="dateOfBirth"
+        required
+        type="date"
+        max={max}
+        className="form-control"
+        defaultValue={defaultValue ?? ''}
+        onChange={(event) => setValue(event.target.value)}
+      />
+      <span
+        className="mt-1.5 block text-xs font-bold text-[#526078]"
+        aria-live="polite"
+      >
+        {value ? formatTripDate(value) : 'Select a date to see the weekday.'}
+      </span>
+    </>
+  );
+}
 
 type ConfirmationRequest = {
   title: string;
@@ -1756,7 +1794,7 @@ function Sidebar({
         items: [
           ['Dashboard', 'admin-dashboard', LayoutDashboard],
           ['Schools & fares', 'admin-schools', School],
-          ['Driver & parent accounts', 'admin-accounts', Users],
+          ['Accounts & students', 'admin-accounts', Users],
           ['Fees & payments', 'fees-payments', WalletCards],
         ],
       },
@@ -2123,12 +2161,8 @@ function ChildrenDashboard({
               </select>
             </Field>
             <Field label="Date of birth *">
-              <input
-                name="dateOfBirth"
-                required
-                type="date"
+              <DateInputWithWeekday
                 max={new Date().toISOString().slice(0, 10)}
-                className="form-control"
                 defaultValue={editingChild?.dateOfBirth ?? ''}
               />
             </Field>
@@ -3315,11 +3349,7 @@ function ParentDashboard({
             title="Choose a day"
             subtitle="Tap a date to book a school run."
             badge={
-              selectedDate
-                ? new Intl.DateTimeFormat('en-IE', {
-                    month: 'long',
-                  }).format(selectedDate)
-                : undefined
+              selectedDate ? dateFormatter.format(selectedDate) : undefined
             }
           />
           <Calendar
@@ -4243,9 +4273,7 @@ function DriverDashboard({
             <CardHeading
               title="Choose a date"
               subtitle="Dates with assigned trips have a coloured marker."
-              badge={new Intl.DateTimeFormat('en-IE', {
-                month: 'long',
-              }).format(selectedDriverDate)}
+              badge={dateFormatter.format(selectedDriverDate)}
             />
             <Calendar
               mode="single"
@@ -4623,6 +4651,120 @@ function AdminSchoolsPage({
   );
 }
 
+function AdminStudentIdCard({ child }: { child: AdminChildProfile }) {
+  const age = ageFromDateOfBirth(child.dateOfBirth) ?? child.age ?? '—';
+  return (
+    <article className="min-w-0 overflow-hidden rounded-2xl border border-white/80 bg-white/88 shadow-[0_10px_28px_rgba(32,42,68,.09)] backdrop-blur-xl">
+      <header className="relative flex min-w-0 items-start gap-3 bg-[#202A44] p-4 text-white sm:gap-4">
+        <div className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#FFE66D] text-xl font-black text-[#202A44] sm:size-20 sm:text-2xl">
+          {child.photoUrl ? (
+            <Image
+              src={child.photoUrl}
+              alt={`${child.fullName} profile`}
+              fill
+              sizes="80px"
+              className="object-cover"
+              unoptimized
+            />
+          ) : (
+            child.fullName.slice(0, 1).toUpperCase()
+          )}
+        </div>
+        <div className="min-w-0 flex-1 pr-1">
+          <p className="text-[10px] font-black uppercase tracking-[.18em] text-[#19C3C8]">
+            Zoomigo student
+          </p>
+          <h2 className="text-wrap-safe mt-1 font-heading text-lg font-black text-white sm:text-xl">
+            {child.fullName}
+          </h2>
+          <p className="text-wrap-safe mt-1 text-sm text-white/75">
+            {child.nickname ? `“${child.nickname}” · ` : ''}
+            {child.className || 'Class not added'}
+          </p>
+          <p className="mt-2 inline-flex rounded-full bg-[#FFE66D] px-2.5 py-1 text-xs font-black text-[#202A44]">
+            ID ZM-{String(child.id).padStart(5, '0')}
+          </p>
+        </div>
+      </header>
+
+      <div className="border-b border-[#dfe4eb] bg-[#ecfbfb] px-4 py-3">
+        <div className="flex items-start gap-2.5">
+          <Users
+            className="mt-0.5 size-4 shrink-0 text-[#087f83]"
+            aria-hidden="true"
+          />
+          <div className="min-w-0">
+            <p className="text-xs font-black uppercase tracking-wide text-[#087f83]">
+              Parent or guardian
+            </p>
+            <p className="text-wrap-safe mt-0.5 text-sm font-extrabold text-[#202A44]">
+              {child.parentName}
+            </p>
+            <p className="text-wrap-safe mt-0.5 text-sm text-[#526078]">
+              {child.parentEmail}
+              {child.parentPhone ? ` · ${child.parentPhone}` : ''}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-4 p-4 sm:grid-cols-2">
+        <section className="min-w-0">
+          <div className="flex items-center gap-2 text-[#b3441d]">
+            <School className="size-4 shrink-0" aria-hidden="true" />
+            <h3 className="text-xs font-black uppercase tracking-wide">
+              School
+            </h3>
+          </div>
+          <p className="text-wrap-safe mt-2 text-sm font-extrabold text-[#202A44]">
+            {child.schoolName}
+          </p>
+          <p className="text-wrap-safe mt-1 text-sm leading-5 text-[#526078]">
+            {child.schoolAddress}, {child.schoolEircode}
+          </p>
+          <p className="mt-2 text-xs font-bold text-[#526078]">
+            {formatClockTime(child.schoolOpensAt)}–
+            {formatClockTime(child.schoolClosesAt)}
+          </p>
+        </section>
+        <section className="min-w-0 sm:border-l sm:border-[#dfe4eb] sm:pl-4">
+          <div className="flex items-center gap-2 text-[#5840b0]">
+            <MapPin className="size-4 shrink-0" aria-hidden="true" />
+            <h3 className="text-xs font-black uppercase tracking-wide">Home</h3>
+          </div>
+          <p className="text-wrap-safe mt-2 text-sm font-extrabold text-[#202A44]">
+            {child.homeAddress || 'Address not added'}
+          </p>
+          <p className="mt-1 text-sm font-bold uppercase text-[#526078]">
+            {child.homeEircode || 'Eircode not added'}
+          </p>
+        </section>
+      </div>
+
+      <dl className="grid grid-cols-3 border-t border-[#dfe4eb] bg-white/65 px-4 py-3 text-sm">
+        <div className="min-w-0 border-r border-[#dfe4eb] pr-2">
+          <dt className="text-xs font-bold text-[#68748a]">Date of birth</dt>
+          <dd className="mt-1 font-extrabold text-[#202A44]">
+            {child.dateOfBirth
+              ? formatTripDate(child.dateOfBirth)
+              : 'Not added'}
+          </dd>
+        </div>
+        <div className="min-w-0 border-r border-[#dfe4eb] px-2 text-center">
+          <dt className="text-xs font-bold text-[#68748a]">Age</dt>
+          <dd className="mt-1 font-extrabold text-[#202A44]">{age}</dd>
+        </div>
+        <div className="min-w-0 pl-2 text-right">
+          <dt className="text-xs font-bold text-[#68748a]">Gender</dt>
+          <dd className="mt-1 font-extrabold capitalize text-[#202A44]">
+            {child.gender || 'Not added'}
+          </dd>
+        </div>
+      </dl>
+    </article>
+  );
+}
+
 function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
   const { confirmAction, confirmationDialog } = useConfirmationDialog();
   const [accounts, setAccounts] = useState<
@@ -4637,22 +4779,36 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
       active: number;
     }[]
   >([]);
+  const [children, setChildren] = useState<AdminChildProfile[]>([]);
+  const [activeView, setActiveView] = useState<'accounts' | 'students'>(
+    'accounts',
+  );
   const [loading, setLoading] = useState(true);
+  const [childrenLoading, setChildrenLoading] = useState(true);
   const [accountSearch, setAccountSearch] = useState('');
   const [accountRoleFilter, setAccountRoleFilter] = useState<
     'all' | 'parent' | 'driver'
   >('all');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentParentFilter, setStudentParentFilter] = useState('all');
   const loadAccounts = async () => {
     const response = await fetch('/api/admin/users');
     if (response.ok) setAccounts(await response.json());
     setLoading(false);
   };
   useEffect(() => {
-    void fetch('/api/admin/users')
-      .then(async (response) => {
-        if (response.ok) setAccounts(await response.json());
-      })
-      .finally(() => setLoading(false));
+    void Promise.allSettled([
+      fetch('/api/admin/users')
+        .then(async (response) => {
+          if (response.ok) setAccounts(await response.json());
+        })
+        .finally(() => setLoading(false)),
+      fetch('/api/admin/children')
+        .then(async (response) => {
+          if (response.ok) setChildren(await response.json());
+        })
+        .finally(() => setChildrenLoading(false)),
+    ]);
   }, []);
   const updateAccount = async (
     account: (typeof accounts)[number],
@@ -4720,140 +4876,292 @@ function AdminAccountsPage({ notify }: { notify: (message: string) => void }) {
         .includes(normalizedAccountSearch);
     return matchesRole && matchesSearch;
   });
+  const parentOptions = Array.from(
+    new Map(
+      children.map((child) => [
+        child.parentId,
+        { id: child.parentId, name: child.parentName },
+      ]),
+    ).values(),
+  ).sort((left, right) => left.name.localeCompare(right.name));
+  const normalizedStudentSearch = studentSearch.trim().toLowerCase();
+  const filteredChildren = children.filter((child) => {
+    const matchesParent =
+      studentParentFilter === 'all' ||
+      String(child.parentId) === studentParentFilter;
+    const matchesSearch =
+      !normalizedStudentSearch ||
+      [
+        child.fullName,
+        child.nickname,
+        child.className,
+        child.parentName,
+        child.parentEmail,
+        child.parentPhone,
+        child.schoolName,
+        child.schoolAddress,
+        child.schoolEircode,
+        child.homeAddress,
+        child.homeEircode,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(normalizedStudentSearch);
+    return matchesParent && matchesSearch;
+  });
   return (
     <>
       <PageTitle
         eyebrow="Admin role"
-        title="Driver and parent accounts"
-        subtitle="Review contact details, change account type and control access."
+        title="Accounts and student profiles"
+        subtitle="Manage parent and driver access, and review every child profile registered by a family."
       />
       <Card>
-        <CardHeading
-          title="User accounts"
-          subtitle="The main administrator account is protected from this list."
-          badge={`${managedAccounts.length} accounts`}
-        />
-        <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-          <label className="block min-w-0">
-            <span className="mb-2 block text-sm font-extrabold text-[#202A44]">
-              Search accounts
-            </span>
-            <span className="relative block">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6C4BD3]"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={accountSearch}
-                onChange={(event) => setAccountSearch(event.target.value)}
-                placeholder="Search name, email, phone or address"
-                className="form-control w-full pl-10"
-              />
-            </span>
-          </label>
-          <fieldset className="min-w-0">
-            <legend className="mb-2 text-sm font-extrabold text-[#202A44]">
-              Account type
-            </legend>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#efedf4] p-1">
-              {(
-                [
-                  ['all', 'All'],
-                  ['parent', 'Parents'],
-                  ['driver', 'Drivers'],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={accountRoleFilter === value}
-                  onClick={() => setAccountRoleFilter(value)}
-                  className={`min-h-11 rounded-lg px-3 text-sm font-extrabold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] ${
-                    accountRoleFilter === value
-                      ? 'bg-[#202A44] text-white shadow-sm'
-                      : 'text-[#526078] hover:bg-white/75 hover:text-[#202A44]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-        <p
-          className="mt-3 text-xs font-bold text-muted-foreground"
-          aria-live="polite"
+        <nav
+          aria-label="Account management views"
+          className="mb-5 grid grid-cols-2 gap-1 rounded-2xl bg-[#efedf4] p-1.5"
         >
-          Showing {filteredAccounts.length} of {managedAccounts.length} accounts
-        </p>
-        <div className="mt-4 grid gap-3 lg:grid-cols-2">
-          {filteredAccounts.map((account) => (
-            <article
-              key={account.id}
-              className="overflow-hidden rounded-2xl border border-[#ddd5f1] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3 bg-[#6C4BD3] p-4 text-white">
-                <div className="min-w-0">
-                  <h2 className="text-wrap-safe font-heading text-base font-black text-white">
-                    {account.fullName}
-                  </h2>
-                  <p className="text-wrap-safe text-sm text-white/75">
-                    {account.email}
-                  </p>
-                  <p className="text-wrap-safe mt-1 text-xs text-white/75">
-                    {account.phone || 'No phone'} ·{' '}
-                    {account.address || 'No address'} {account.eircode || ''}
-                  </p>
-                </div>
-                <span className="rounded-full bg-[#e4f2cd] px-2.5 py-1 text-xs font-black capitalize text-[#2f6d3a]">
-                  {account.active ? account.role : 'inactive'}
+          <button
+            type="button"
+            aria-current={activeView === 'accounts' ? 'page' : undefined}
+            onClick={() => setActiveView('accounts')}
+            className={`flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 text-sm font-extrabold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] sm:text-base ${
+              activeView === 'accounts'
+                ? 'bg-white text-[#202A44] shadow-sm'
+                : 'text-[#526078] hover:bg-white/60 hover:text-[#202A44]'
+            }`}
+          >
+            <Users className="size-4 shrink-0" aria-hidden="true" />
+            <span>Accounts</span>
+            <span className="hidden rounded-full bg-[#e8e4f6] px-2 py-0.5 text-xs text-[#5840b0] sm:inline-flex">
+              {managedAccounts.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-current={activeView === 'students' ? 'page' : undefined}
+            onClick={() => setActiveView('students')}
+            className={`flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 text-sm font-extrabold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] sm:text-base ${
+              activeView === 'students'
+                ? 'bg-white text-[#202A44] shadow-sm'
+                : 'text-[#526078] hover:bg-white/60 hover:text-[#202A44]'
+            }`}
+          >
+            <GraduationCap className="size-4 shrink-0" aria-hidden="true" />
+            <span>Student IDs</span>
+            <span className="hidden rounded-full bg-[#dff5f5] px-2 py-0.5 text-xs text-[#087f83] sm:inline-flex">
+              {children.length}
+            </span>
+          </button>
+        </nav>
+        {activeView === 'accounts' ? (
+          <>
+            <CardHeading
+              title="User accounts"
+              subtitle="The main administrator account is protected from this list."
+              badge={`${managedAccounts.length} accounts`}
+            />
+            <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+              <label className="block min-w-0">
+                <span className="mb-2 block text-sm font-extrabold text-[#202A44]">
+                  Search accounts
                 </span>
-              </div>
-              <div className="flex flex-col gap-2 p-4 sm:flex-row">
+                <span className="relative block">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6C4BD3]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={accountSearch}
+                    onChange={(event) => setAccountSearch(event.target.value)}
+                    placeholder="Search name, email, phone or address"
+                    className="form-control w-full pl-10"
+                  />
+                </span>
+              </label>
+              <fieldset className="min-w-0">
+                <legend className="mb-2 text-sm font-extrabold text-[#202A44]">
+                  Account type
+                </legend>
+                <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#efedf4] p-1">
+                  {(
+                    [
+                      ['all', 'All'],
+                      ['parent', 'Parents'],
+                      ['driver', 'Drivers'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={accountRoleFilter === value}
+                      onClick={() => setAccountRoleFilter(value)}
+                      className={`min-h-11 rounded-lg px-3 text-sm font-extrabold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] ${
+                        accountRoleFilter === value
+                          ? 'bg-[#202A44] text-white shadow-sm'
+                          : 'text-[#526078] hover:bg-white/75 hover:text-[#202A44]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+            <p
+              className="mt-3 text-xs font-bold text-muted-foreground"
+              aria-live="polite"
+            >
+              Showing {filteredAccounts.length} of {managedAccounts.length}{' '}
+              accounts
+            </p>
+            <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              {filteredAccounts.map((account) => (
+                <article
+                  key={account.id}
+                  className="overflow-hidden rounded-2xl border border-[#ddd5f1] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3 bg-[#6C4BD3] p-4 text-white">
+                    <div className="min-w-0">
+                      <h2 className="text-wrap-safe font-heading text-base font-black text-white">
+                        {account.fullName}
+                      </h2>
+                      <p className="text-wrap-safe text-sm text-white/75">
+                        {account.email}
+                      </p>
+                      <p className="text-wrap-safe mt-1 text-xs text-white/75">
+                        {account.phone || 'No phone'} ·{' '}
+                        {account.address || 'No address'}{' '}
+                        {account.eircode || ''}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-[#e4f2cd] px-2.5 py-1 text-xs font-black capitalize text-[#2f6d3a]">
+                      {account.active ? account.role : 'inactive'}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2 p-4 sm:flex-row">
+                    <select
+                      aria-label={`Change role for ${account.fullName}`}
+                      value={account.role}
+                      onChange={(event) =>
+                        void updateAccount(account, {
+                          role: event.target.value as Role,
+                        })
+                      }
+                      className="form-control min-h-11 flex-1"
+                    >
+                      <option value="parent">Parent</option>
+                      <option value="driver">Driver</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="action-btn border border-[#e7c4bb] bg-white text-[#a43f30]"
+                      onClick={() => void removeAccount(account)}
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" /> Remove
+                      account
+                    </button>
+                  </div>
+                </article>
+              ))}
+              {!loading && !managedAccounts.length && (
+                <p className="rounded-2xl bg-muted p-5 text-sm text-muted-foreground">
+                  No parent or driver accounts have been approved yet.
+                </p>
+              )}
+              {!loading &&
+                managedAccounts.length > 0 &&
+                !filteredAccounts.length && (
+                  <p className="rounded-2xl border border-dashed border-[#d7dce5] bg-white/60 p-5 text-sm text-muted-foreground lg:col-span-2">
+                    No accounts match this search and account type.
+                  </p>
+                )}
+              {loading && (
+                <p className="p-5 text-sm text-muted-foreground">
+                  Loading accounts…
+                </p>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <CardHeading
+              title="Student ID cards"
+              subtitle="Every active child profile created by a parent, grouped into a searchable ID-card view."
+              badge={`${children.length} students`}
+            />
+            <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,320px)] md:items-end">
+              <label className="block min-w-0">
+                <span className="mb-2 block text-sm font-extrabold text-[#202A44]">
+                  Search students
+                </span>
+                <span className="relative block">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6C4BD3]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={studentSearch}
+                    onChange={(event) => setStudentSearch(event.target.value)}
+                    placeholder="Search child, parent, school, class or address"
+                    className="form-control w-full pl-10"
+                  />
+                </span>
+              </label>
+              <label className="block min-w-0">
+                <span className="mb-2 block text-sm font-extrabold text-[#202A44]">
+                  Parent
+                </span>
                 <select
-                  aria-label={`Change role for ${account.fullName}`}
-                  value={account.role}
+                  value={studentParentFilter}
                   onChange={(event) =>
-                    void updateAccount(account, {
-                      role: event.target.value as Role,
-                    })
+                    setStudentParentFilter(event.target.value)
                   }
-                  className="form-control min-h-11 flex-1"
+                  className="form-control w-full"
                 >
-                  <option value="parent">Parent</option>
-                  <option value="driver">Driver</option>
-                  <option value="admin">Admin</option>
+                  <option value="all">All parents</option>
+                  {parentOptions.map((parent) => (
+                    <option key={parent.id} value={parent.id}>
+                      {parent.name}
+                    </option>
+                  ))}
                 </select>
-                <button
-                  type="button"
-                  className="action-btn border border-[#e7c4bb] bg-white text-[#a43f30]"
-                  onClick={() => void removeAccount(account)}
-                >
-                  <Trash2 className="size-4" aria-hidden="true" /> Remove
-                  account
-                </button>
-              </div>
-            </article>
-          ))}
-          {!loading && !managedAccounts.length && (
-            <p className="rounded-2xl bg-muted p-5 text-sm text-muted-foreground">
-              No parent or driver accounts have been approved yet.
+              </label>
+            </div>
+            <p
+              className="mt-3 text-xs font-bold text-muted-foreground"
+              aria-live="polite"
+            >
+              Showing {filteredChildren.length} of {children.length} students
             </p>
-          )}
-          {!loading &&
-            managedAccounts.length > 0 &&
-            !filteredAccounts.length && (
-              <p className="rounded-2xl border border-dashed border-[#d7dce5] bg-white/60 p-5 text-sm text-muted-foreground lg:col-span-2">
-                No accounts match this search and account type.
-              </p>
-            )}
-          {loading && (
-            <p className="p-5 text-sm text-muted-foreground">
-              Loading accounts…
-            </p>
-          )}
-        </div>
+            <div className="mt-4 grid min-w-0 gap-4 xl:grid-cols-2">
+              {filteredChildren.map((child) => (
+                <AdminStudentIdCard key={child.id} child={child} />
+              ))}
+              {childrenLoading && (
+                <p className="rounded-2xl bg-muted p-5 text-sm text-muted-foreground">
+                  Loading student profiles…
+                </p>
+              )}
+              {!childrenLoading && !children.length && (
+                <p className="rounded-2xl bg-muted p-5 text-sm text-muted-foreground">
+                  No active student profiles have been created yet.
+                </p>
+              )}
+              {!childrenLoading &&
+                children.length > 0 &&
+                !filteredChildren.length && (
+                  <p className="rounded-2xl border border-dashed border-[#d7dce5] bg-white/60 p-5 text-sm text-muted-foreground xl:col-span-2">
+                    No student profiles match this search and parent filter.
+                  </p>
+                )}
+            </div>
+          </>
+        )}
       </Card>
       {confirmationDialog}
     </>

@@ -111,6 +111,7 @@ export async function GET() {
             .filter(Boolean)
             .map(Number),
           shortDate: new Intl.DateTimeFormat('en-IE', {
+            weekday: 'short',
             day: '2-digit',
             month: 'short',
             year: 'numeric',
