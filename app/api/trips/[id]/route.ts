@@ -640,6 +640,11 @@ export async function PATCH(
         now,
       )
       .run();
+    await env.DB.prepare(
+      "UPDATE notifications SET status='read',read_at=? WHERE user_id=? AND trip_id=? AND status!='read'",
+    )
+      .bind(now, actor.id, tripId)
+      .run();
     return Response.json({ ok: true });
   } catch (error) {
     return jsonError(error);

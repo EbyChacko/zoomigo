@@ -20,7 +20,7 @@ export async function GET() {
        JOIN schools s ON s.id = c.school_id
        JOIN users p ON p.id = c.parent_id
        WHERE c.active = 1 AND p.active = 1
-       ORDER BY p.full_name, c.full_name`,
+       ORDER BY c.created_at DESC, c.id DESC`,
     ).all();
 
     return Response.json(

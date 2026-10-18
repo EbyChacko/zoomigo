@@ -5,7 +5,7 @@ export async function GET() {
   try {
     await requireAppUser(['admin']);
     const result = await env.DB.prepare(
-      'SELECT id, email, full_name AS fullName, role, phone, address, eircode, active, approval_status AS approvalStatus, email_verified_at AS emailVerifiedAt FROM users WHERE active=1 ORDER BY full_name',
+      'SELECT id, email, full_name AS fullName, role, phone, address, eircode, active, approval_status AS approvalStatus, email_verified_at AS emailVerifiedAt FROM users WHERE active=1 ORDER BY created_at DESC, id DESC',
     ).all();
     return Response.json(result.results);
   } catch (error) {

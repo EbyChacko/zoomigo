@@ -51,13 +51,22 @@ export async function GET() {
 export async function PATCH(request: Request) {
   try {
     const user = await requireAppUser();
-    const body = (await request.json().catch(() => ({}))) as { id?: number };
+    const body = (await request.json().catch(() => ({}))) as {
+      id?: number;
+      tripId?: number;
+    };
     const now = Date.now();
     if (body.id) {
       await env.DB.prepare(
         "UPDATE notifications SET status = 'read', read_at = ? WHERE id = ? AND user_id = ? AND status != 'read'",
       )
         .bind(now, body.id, user.id)
+        .run();
+    } else if (body.tripId) {
+      await env.DB.prepare(
+        "UPDATE notifications SET status = 'read', read_at = ? WHERE trip_id = ? AND user_id = ? AND status != 'read'",
+      )
+        .bind(now, body.tripId, user.id)
         .run();
     } else {
       await env.DB.prepare(

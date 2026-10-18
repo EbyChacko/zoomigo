@@ -64,7 +64,7 @@ export async function GET() {
         : user.role === 'driver'
           ? '(t.parent_id=? OR EXISTS (SELECT 1 FROM trip_legs dl WHERE dl.trip_id=t.id AND dl.assigned_driver_id=?))'
           : 't.parent_id=?';
-    const query = `${tripSelect} WHERE ${predicate} GROUP BY t.id, s.id, p.id ORDER BY t.service_date, t.pickup_time`;
+    const query = `${tripSelect} WHERE ${predicate} GROUP BY t.id, s.id, p.id ORDER BY t.created_at DESC, t.id DESC`;
     const result =
       user.role === 'admin'
         ? await env.DB.prepare(query).all()

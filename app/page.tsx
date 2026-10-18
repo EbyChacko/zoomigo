@@ -583,6 +583,17 @@ export default function HomePage() {
     window.setTimeout(() => setToast(''), 2800);
   };
 
+  const markTripNotificationsRead = async (tripId: number) => {
+    const response = await fetch('/api/notifications', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tripId }),
+    });
+    if (!response.ok) return;
+    const result = (await response.json()) as { unread?: number };
+    setUnread(Number(result.unread ?? 0));
+  };
+
   const updateTrip = async (
     id: number,
     patch: Partial<Trip>,
@@ -829,6 +840,7 @@ export default function HomePage() {
               drivers={catalog.drivers}
               fees={driverFees}
               updateTrip={updateTrip}
+              onTripOpened={markTripNotificationsRead}
               isAdmin={role === 'admin'}
               onAdminRemove={removeTripRecord}
             />
@@ -3014,9 +3026,15 @@ function FeesDashboard({
       }, new Map<string, ReceivableAccount>())
       .values(),
   ).sort((first, second) => first.parentName.localeCompare(second.parentName));
+  const displayedReceivableAccounts = selectedParentId
+    ? receivableAccounts.filter(
+        (account) => Number(account.parentId) === selectedParentId,
+      )
+    : receivableAccounts;
   const selectedReceiptAccount =
-    receivableAccounts.find((account) => account.key === receiptAccountKey) ??
-    receivableAccounts[0];
+    displayedReceivableAccounts.find(
+      (account) => account.key === receiptAccountKey,
+    ) ?? displayedReceivableAccounts[0];
   const paymentReceipts = Array.from(
     data.payments
       .filter((payment) => {
@@ -3240,11 +3258,20 @@ function FeesDashboard({
             title="Totals by parent"
             records={byParent}
             selectedId={selectedParentKey}
-            onSelect={(record) =>
-              setSelectedParentKey((current) =>
-                current === record.id ? '' : record.id,
-              )
-            }
+            onSelect={(record) => {
+              const nextParentKey =
+                selectedParentKey === record.id ? '' : record.id;
+              setSelectedParentKey(nextParentKey);
+              if (!nextParentKey) {
+                setReceiptAccountKey('');
+                return;
+              }
+              const parentId = Number(record.id.replace('parent-', ''));
+              const matchingAccount = receivableAccounts.find(
+                (account) => Number(account.parentId) === parentId,
+              );
+              setReceiptAccountKey(matchingAccount?.key ?? '');
+            }}
           />
         )}
       </div>
@@ -3259,6 +3286,7 @@ function FeesDashboard({
             onClick={() => {
               setSelectedDriverKey('');
               setSelectedParentKey('');
+              setReceiptAccountKey('');
             }}
             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 font-black text-[#202A44]"
           >
@@ -3279,14 +3307,14 @@ function FeesDashboard({
             <Field label={mode === 'admin' ? 'Parent and driver' : 'Parent'}>
               <select
                 value={selectedReceiptAccount?.key ?? ''}
-                disabled={!receivableAccounts.length}
+                disabled={!displayedReceivableAccounts.length}
                 onChange={(event) => setReceiptAccountKey(event.target.value)}
                 className="form-control"
               >
-                {!receivableAccounts.length && (
+                {!displayedReceivableAccounts.length && (
                   <option value="">No outstanding balances</option>
                 )}
-                {receivableAccounts.map((account) => (
+                {displayedReceivableAccounts.map((account) => (
                   <option key={account.key} value={account.key}>
                     {account.parentName}
                     {mode === 'admin' ? ` → ${account.driverName}` : ''} ·{' '}
@@ -4167,9 +4195,6 @@ const assignedTripStatus = (trip: Trip): TripStatus => {
     : trip.status;
 };
 
-const tripSortKey = (trip: Trip) =>
-  `${trip.serviceDate ?? trip.date}-${trip.time ?? '00:00'}`;
-
 function DriverTripListItem({
   trip,
   onOpen,
@@ -4508,6 +4533,7 @@ function DriverDashboard({
   drivers,
   fees,
   updateTrip,
+  onTripOpened,
   isAdmin = false,
   onAdminRemove,
 }: {
@@ -4517,6 +4543,7 @@ function DriverDashboard({
   drivers: Catalog['drivers'];
   fees: FeeData;
   updateTrip: TripUpdater;
+  onTripOpened: (tripId: number) => Promise<void>;
   isAdmin?: boolean;
   onAdminRemove?: (trip: Trip) => Promise<void>;
 }) {
@@ -4548,9 +4575,7 @@ function DriverDashboard({
           ['awaiting', 'accepted'].includes(trip.homeStatus ?? '') &&
           isUpcomingTripLeg(trip, 'home', currentDublinTime)),
     )
-    .sort((first, second) =>
-      tripSortKey(first).localeCompare(tripSortKey(second)),
-    );
+    .sort((first, second) => second.id - first.id);
   const selectedDriverDateKey = `${selectedDriverDate.getFullYear()}-${String(selectedDriverDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDriverDate.getDate()).padStart(2, '0')}`;
   const selectedDateTrips = driverTrips
     .filter(
@@ -4558,9 +4583,7 @@ function DriverDashboard({
         trip.serviceDate === selectedDriverDateKey &&
         tripMatchesSearch(trip, tripSearch),
     )
-    .sort((first, second) =>
-      tripSortKey(first).localeCompare(tripSortKey(second)),
-    );
+    .sort((first, second) => second.id - first.id);
   const statusesByDate = driverTrips.reduce((dates, trip) => {
     if (!trip.serviceDate) return dates;
     const statuses = dates.get(trip.serviceDate) ?? [];
@@ -4696,7 +4719,10 @@ function DriverDashboard({
                 <DriverTripListItem
                   key={trip.id}
                   trip={trip}
-                  onOpen={() => setSelectedTripId(trip.id)}
+                  onOpen={() => {
+                    setSelectedTripId(trip.id);
+                    void onTripOpened(trip.id);
+                  }}
                 />
               ))}
             </ul>
@@ -4940,66 +4966,69 @@ function AdminSchoolsPage({
           subtitle={`${catalog.schools.length} active ${catalog.schools.length === 1 ? 'location' : 'locations'}`}
         />
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
-          {catalog.schools.map((school) => (
-            <article
-              key={school.id}
-              className="overflow-hidden rounded-2xl border border-[#bee4e6] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
-            >
-              <div className="flex items-start gap-3 bg-[#19C3C8] p-4 text-[#202A44]">
-                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#202A44]">
-                  <School className="size-5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-wrap-safe font-heading text-lg font-black">
-                    {school.name}
-                  </h2>
-                  <p className="text-wrap-safe mt-1 text-sm text-[#202A44]/75">
-                    {school.address || 'Address not added'}
-                    {school.eircode ? ` · ${school.eircode}` : ''}
-                  </p>
+          {catalog.schools
+            .toSorted((first, second) => second.id - first.id)
+            .map((school) => (
+              <article
+                key={school.id}
+                className="overflow-hidden rounded-2xl border border-[#bee4e6] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.07)]"
+              >
+                <div className="flex items-start gap-3 bg-[#19C3C8] p-4 text-[#202A44]">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/85 text-[#202A44]">
+                    <School className="size-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-wrap-safe font-heading text-lg font-black">
+                      {school.name}
+                    </h2>
+                    <p className="text-wrap-safe mt-1 text-sm text-[#202A44]/75">
+                      {school.address || 'Address not added'}
+                      {school.eircode ? ` · ${school.eircode}` : ''}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <dl className="grid grid-cols-2 gap-3 p-4 text-sm">
-                <div>
-                  <dt className="text-xs font-bold text-muted-foreground">
-                    Hours
-                  </dt>
-                  <dd className="mt-1 font-black">
-                    {school.opensAt && school.closesAt
-                      ? `${formatClockTime(school.opensAt)}–${formatClockTime(school.closesAt)}`
-                      : 'Not set'}
-                  </dd>
+                <dl className="grid grid-cols-2 gap-3 p-4 text-sm">
+                  <div>
+                    <dt className="text-xs font-bold text-muted-foreground">
+                      Hours
+                    </dt>
+                    <dd className="mt-1 font-black">
+                      {school.opensAt && school.closesAt
+                        ? `${formatClockTime(school.opensAt)}–${formatClockTime(school.closesAt)}`
+                        : 'Not set'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-bold text-muted-foreground">
+                      One-way fare
+                    </dt>
+                    <dd className="mt-1 font-black">
+                      {euro.format(Number(school.price ?? 0))}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="flex flex-col gap-2 border-t border-[#dfe4eb] px-4 py-3 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(String(school.id));
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="action-btn w-full justify-center border border-[#c9d2df] bg-white text-[#202A44] sm:w-auto"
+                  >
+                    <Pencil className="size-4" aria-hidden="true" /> Edit school
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void removeSchool(school)}
+                    className="action-btn w-full justify-center border border-[#e6a79e] bg-white text-[#a43f30] sm:w-auto"
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" /> Remove
+                    school
+                  </button>
                 </div>
-                <div>
-                  <dt className="text-xs font-bold text-muted-foreground">
-                    One-way fare
-                  </dt>
-                  <dd className="mt-1 font-black">
-                    {euro.format(Number(school.price ?? 0))}
-                  </dd>
-                </div>
-              </dl>
-              <div className="flex flex-col gap-2 border-t border-[#dfe4eb] px-4 py-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(String(school.id));
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="action-btn w-full justify-center border border-[#c9d2df] bg-white text-[#202A44] sm:w-auto"
-                >
-                  <Pencil className="size-4" aria-hidden="true" /> Edit school
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void removeSchool(school)}
-                  className="action-btn w-full justify-center border border-[#e6a79e] bg-white text-[#a43f30] sm:w-auto"
-                >
-                  <Trash2 className="size-4" aria-hidden="true" /> Remove school
-                </button>
-              </div>
-            </article>
-          ))}
+              </article>
+            ))}
           {!catalog.schools.length && (
             <p className="rounded-2xl bg-muted p-5 text-sm text-muted-foreground">
               No schools have been added yet.
@@ -5549,9 +5578,7 @@ function AdminDashboard({
   const [tripSearch, setTripSearch] = useState('');
   const filteredTrips = trips
     .filter((trip) => tripMatchesSearch(trip, tripSearch))
-    .sort((first, second) =>
-      tripSortKey(first).localeCompare(tripSortKey(second)),
-    );
+    .sort((first, second) => second.id - first.id);
   const loadSignups = async () => {
     const response = await fetch('/api/admin/signups');
     if (response.ok) setSignups(await response.json());
