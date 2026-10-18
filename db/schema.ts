@@ -110,6 +110,23 @@ export const loginAttempts = sqliteTable('login_attempts', {
   lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
 });
 
+export const passwordResetChallenges = sqliteTable(
+  'password_reset_challenges',
+  {
+    email: text('email').primaryKey(),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    resendAvailableAt: integer('resend_available_at', {
+      mode: 'timestamp_ms',
+    }).notNull(),
+    attemptCount: integer('attempt_count').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(5),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('idx_password_reset_expiry').on(table.expiresAt)],
+);
+
 export const schoolMemberships = sqliteTable(
   'school_memberships',
   {

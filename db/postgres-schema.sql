@@ -68,6 +68,19 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   locked_until BIGINT
 );
 
+CREATE TABLE IF NOT EXISTS password_reset_challenges (
+  email TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  resend_available_at BIGINT NOT NULL,
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 5,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_password_reset_expiry
+  ON password_reset_challenges(expires_at);
+
 CREATE TABLE IF NOT EXISTS school_memberships (
   id BIGSERIAL PRIMARY KEY,
   user_id BIGINT NOT NULL REFERENCES users(id),

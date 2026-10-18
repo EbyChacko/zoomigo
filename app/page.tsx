@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   AlertTriangle,
@@ -14,6 +14,8 @@ import {
   ChevronRight,
   CircleEuro,
   Clock3,
+  Eye,
+  EyeOff,
   GraduationCap,
   LayoutDashboard,
   LogOut,
@@ -893,6 +895,7 @@ function AuthScreen({
     maskedEmail: string;
   } | null>(null);
   const [resendSeconds, setResendSeconds] = useState(0);
+  const [forgotPassword, setForgotPassword] = useState(false);
 
   useEffect(() => {
     void fetch('/api/auth/setup-admin')
@@ -1014,6 +1017,17 @@ function AuthScreen({
     }
     setResendSeconds(result.resendAfterSeconds ?? 60);
   };
+
+  if (forgotPassword)
+    return (
+      <PasswordResetScreen
+        onBack={() => {
+          setForgotPassword(false);
+          setError('');
+          setAuthMode('login');
+        }}
+      />
+    );
 
   if (approvalNeeded)
     return (
@@ -1204,31 +1218,19 @@ function AuthScreen({
                 className="form-control"
               />
             </Field>
-            <Field
+            <PasswordField
               label={authMode === 'admin-setup' ? 'New password' : 'Password'}
-            >
-              <input
-                name="password"
-                required
-                type="password"
-                minLength={10}
-                autoComplete={
-                  authMode === 'login' ? 'current-password' : 'new-password'
-                }
-                className="form-control"
-              />
-            </Field>
+              name="password"
+              autoComplete={
+                authMode === 'login' ? 'current-password' : 'new-password'
+              }
+            />
             {authMode !== 'login' && (
-              <Field label="Confirm password">
-                <input
-                  name="confirmPassword"
-                  required
-                  type="password"
-                  minLength={10}
-                  autoComplete="new-password"
-                  className="form-control"
-                />
-              </Field>
+              <PasswordField
+                label="Confirm password"
+                name="confirmPassword"
+                autoComplete="new-password"
+              />
             )}
             {authMode === 'signup' && (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1257,6 +1259,18 @@ function AuthScreen({
             >
               {error}
             </p>
+          )}
+          {authMode === 'login' && (
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setForgotPassword(true);
+              }}
+              className="mt-4 block text-sm font-bold text-[#6C4BD3] hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6C4BD3]"
+            >
+              Forgot password?
+            </button>
           )}
           <button
             type="submit"
@@ -1300,6 +1314,270 @@ function AuthScreen({
     </main>
   );
 }
+
+function PasswordResetScreen({ onBack }: { onBack: () => void }) {
+  const [stage, setStage] = useState<'request' | 'verify' | 'complete'>(
+    'request',
+  );
+  const [email, setEmail] = useState('');
+  const [maskedEmail, setMaskedEmail] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [resendSeconds, setResendSeconds] = useState(0);
+
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = window.setInterval(
+      () => setResendSeconds((seconds) => Math.max(0, seconds - 1)),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [resendSeconds]);
+
+  const requestCode = async (submittedEmail: string) => {
+    setSaving(true);
+    setError('');
+    try {
+      const response = await fetch('/api/auth/forgot-password/request', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: submittedEmail }),
+      });
+      const result = (await response.json()) as {
+        error?: string;
+        maskedEmail?: string;
+        resendAfterSeconds?: number;
+      };
+      if (!response.ok) {
+        setError(result.error ?? 'A reset code could not be requested.');
+        return false;
+      }
+      setEmail(submittedEmail.trim().toLowerCase());
+      setMaskedEmail(result.maskedEmail ?? submittedEmail);
+      setResendSeconds(result.resendAfterSeconds ?? 60);
+      setStage('verify');
+      return true;
+    } catch {
+      setError('Unable to connect. Check your connection and try again.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitEmail = async (
+    event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
+  ) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = form.get('email');
+    await requestCode(typeof value === 'string' ? value : '');
+  };
+
+  const submitReset = async (
+    event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
+  ) => {
+    event.preventDefault();
+    setError('');
+    const form = new FormData(event.currentTarget);
+    const password = getFormText(form, 'password');
+    const confirmPassword = getFormText(form, 'confirmPassword');
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await fetch('/api/auth/forgot-password/reset', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          code: form.get('code'),
+          password,
+        }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setError(result.error ?? 'Your password could not be reset.');
+        return;
+      }
+      setStage('complete');
+    } catch {
+      setError('Unable to connect. Check your connection and try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <main className="auth-shell auth-shell-masked">
+      <div className="auth-backdrop" />
+      <section className="auth-card auth-entry-card">
+        <ZoomigoLogo className="mx-auto w-48 sm:w-56" />
+
+        {stage === 'request' && (
+          <>
+            <div className="mt-6 text-center">
+              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#dff7f7] text-[#147b80]">
+                <MailCheck aria-hidden="true" className="size-7" />
+              </span>
+              <h1 className="mt-4 font-heading text-2xl font-bold text-[#202A44]">
+                Reset your password
+              </h1>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Enter your account email. If it belongs to an active Zoomigo
+                account, we will send a six-digit reset code.
+              </p>
+            </div>
+            <form onSubmit={submitEmail} className="mt-6">
+              <Field label="Email address">
+                <input
+                  name="email"
+                  required
+                  type="email"
+                  autoComplete="email"
+                  className="form-control"
+                />
+              </Field>
+              <InlineAuthError message={error} />
+              <button
+                type="submit"
+                disabled={saving}
+                className="auth-primary mt-5 w-full"
+              >
+                <MailCheck aria-hidden="true" className="size-5" />
+                {saving ? 'Sending securely…' : 'Send reset code'}
+              </button>
+            </form>
+          </>
+        )}
+
+        {stage === 'verify' && (
+          <>
+            <div className="mt-6 text-center">
+              <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#fff1bd] text-[#765700]">
+                <ShieldCheck aria-hidden="true" className="size-7" />
+              </span>
+              <h1 className="mt-4 font-heading text-2xl font-bold text-[#202A44]">
+                Check your email
+              </h1>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                If an active account uses{' '}
+                <strong className="text-[#202A44]">{maskedEmail}</strong>, its
+                code will arrive shortly and expire in 10 minutes.
+              </p>
+            </div>
+            <form onSubmit={submitReset} className="mt-6 space-y-4">
+              <Field label="Six-digit reset code">
+                <input
+                  name="code"
+                  required
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  placeholder="000000"
+                  className="form-control text-center font-heading text-2xl tracking-[0.35em]"
+                />
+              </Field>
+              <PasswordField
+                label="New password"
+                name="password"
+                autoComplete="new-password"
+              />
+              <PasswordField
+                label="Confirm new password"
+                name="confirmPassword"
+                autoComplete="new-password"
+              />
+              <p className="text-xs leading-5 text-muted-foreground">
+                Use at least 10 characters with at least one letter and one
+                number.
+              </p>
+              <InlineAuthError message={error} />
+              <button
+                type="submit"
+                disabled={saving}
+                className="auth-primary w-full"
+              >
+                <ShieldCheck aria-hidden="true" className="size-5" />
+                {saving ? 'Updating securely…' : 'Set new password'}
+              </button>
+            </form>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-sm font-bold">
+              <button
+                type="button"
+                disabled={saving || resendSeconds > 0}
+                onClick={() => void requestCode(email)}
+                className="text-[#6C4BD3] disabled:cursor-not-allowed disabled:text-[#202A44]/45"
+              >
+                {resendSeconds > 0
+                  ? `Send another code in ${resendSeconds}s`
+                  : 'Send another code'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStage('request');
+                  setError('');
+                }}
+                className="text-[#202A44]/70"
+              >
+                Change email
+              </button>
+            </div>
+          </>
+        )}
+
+        {stage === 'complete' && (
+          <div className="mt-7 text-center">
+            <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-[#e3f4d9] text-[#2f6d3a]">
+              <CheckCircle2 aria-hidden="true" className="size-8" />
+            </span>
+            <h1 className="mt-4 font-heading text-2xl font-bold text-[#202A44]">
+              Password updated
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              Your new password is ready. For your security, all previous
+              Zoomigo sessions have been signed out.
+            </p>
+            <button
+              type="button"
+              onClick={onBack}
+              className="auth-primary mt-6 w-full"
+            >
+              Return to login
+            </button>
+          </div>
+        )}
+
+        {stage !== 'complete' && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="auth-secondary mx-auto mt-4 flex"
+          >
+            Back to login
+          </button>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function InlineAuthError({ message }: { message: string }) {
+  if (!message) return null;
+  return (
+    <p
+      role="alert"
+      className="mt-4 rounded-xl bg-[#fde4df] p-3 text-sm font-bold text-[#96372d]"
+    >
+      {message}
+    </p>
+  );
+}
+
 function ApprovalScreen({
   status,
   onReturn,
@@ -1437,7 +1715,90 @@ function AccountSettings({
           {saving ? 'Saving…' : 'Save account details'}
         </PrimaryButton>
       </Card>
+      <Card className="mt-5 max-w-3xl">
+        <CardHeading
+          title="Password & security"
+          subtitle="Confirm your current password before choosing a new one. Other signed-in sessions will be closed."
+        />
+        <ChangePasswordForm notify={notify} />
+      </Card>
     </>
+  );
+}
+
+function ChangePasswordForm({ notify }: { notify: (message: string) => void }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (
+    event: React.SyntheticEvent<HTMLFormElement, SubmitEvent>,
+  ) => {
+    event.preventDefault();
+    setError('');
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const currentPassword = getFormText(form, 'currentPassword');
+    const newPassword = getFormText(form, 'newPassword');
+    const confirmPassword = getFormText(form, 'confirmPassword');
+    if (newPassword !== confirmPassword) {
+      setError('New passwords do not match.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const response = await fetch('/api/auth/change-password', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setError(result.error ?? 'Your password could not be changed.');
+        return;
+      }
+      formElement.reset();
+      notify('Password changed. Other signed-in sessions were closed.');
+    } catch {
+      setError('Unable to connect. Check your connection and try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <PasswordField
+          label="Current password"
+          name="currentPassword"
+          autoComplete="current-password"
+          minLength={1}
+        />
+        <span aria-hidden="true" className="hidden sm:block" />
+        <PasswordField
+          label="New password"
+          name="newPassword"
+          autoComplete="new-password"
+        />
+        <PasswordField
+          label="Confirm new password"
+          name="confirmPassword"
+          autoComplete="new-password"
+        />
+      </div>
+      <p className="mt-3 text-xs leading-5 text-muted-foreground">
+        Use at least 10 characters with at least one letter and one number.
+      </p>
+      <InlineAuthError message={error} />
+      <button
+        type="submit"
+        disabled={saving}
+        className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-bold text-primary-foreground shadow-sm transition-colors hover:bg-[#1b4929] active:bg-[#143b21] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto sm:min-w-52"
+      >
+        <ShieldCheck aria-hidden="true" className="size-5" />
+        {saving ? 'Changing securely…' : 'Change password'}
+      </button>
+    </form>
   );
 }
 
@@ -5705,6 +6066,10 @@ function CardHeading({
     </div>
   );
 }
+function getFormText(form: FormData, name: string) {
+  const value = form.get(name);
+  return typeof value === 'string' ? value : '';
+}
 function Field({
   label,
   children,
@@ -5717,6 +6082,50 @@ function Field({
       {label}
       <div className="mt-2 min-w-0 max-w-full">{children}</div>
     </label>
+  );
+}
+function PasswordField({
+  label,
+  name,
+  autoComplete,
+  minLength = 10,
+}: {
+  label: string;
+  name: string;
+  autoComplete: 'current-password' | 'new-password';
+  minLength?: number;
+}) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="block min-w-0 max-w-full flex-1 text-sm font-bold text-foreground">
+      <label htmlFor={id}>{label}</label>
+      <div className="relative mt-2 min-w-0 max-w-full">
+        <input
+          id={id}
+          name={name}
+          required
+          type={visible ? 'text' : 'password'}
+          minLength={minLength}
+          maxLength={128}
+          autoComplete={autoComplete}
+          className="form-control w-full pr-14"
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((current) => !current)}
+          aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+          aria-pressed={visible}
+          className="absolute inset-y-0 right-0 grid min-w-12 place-items-center rounded-r-xl text-[#566078] transition-colors hover:bg-[#202A44]/5 hover:text-[#202A44] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#6C4BD3]"
+        >
+          {visible ? (
+            <EyeOff aria-hidden="true" className="size-5" />
+          ) : (
+            <Eye aria-hidden="true" className="size-5" />
+          )}
+        </button>
+      </div>
+    </div>
   );
 }
 function Legend({ color, label }: { color: string; label: string }) {

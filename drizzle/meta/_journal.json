@@ -57,6 +57,13 @@
       "when": 1789353000000,
       "tag": "0007_child_birthdate_unattended",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1792324800000,
+      "tag": "0008_password_reset",
+      "breakpoints": true
     }
   ]
 }
