@@ -34,7 +34,7 @@ function getPool() {
   return globalThis.__zoomigoPostgresPool;
 }
 
-export function numberQuestionMarkParameters(source: string) {
+function numberQuestionMarkParameters(source: string) {
   let index = 0;
   let result = '';
   let position = 0;

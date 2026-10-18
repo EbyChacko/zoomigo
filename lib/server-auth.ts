@@ -2,8 +2,8 @@ import { env } from '@/lib/cloudflare-workers-shim';
 import { cookies } from 'next/headers';
 import { createSessionToken, hashSessionToken } from '@/lib/password-auth';
 
-export type AppRole = 'admin' | 'driver' | 'parent';
-export type AppUser = {
+type AppRole = 'admin' | 'driver' | 'parent';
+type AppUser = {
   id: number;
   email: string;
   fullName: string;
