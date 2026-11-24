@@ -112,8 +112,9 @@ async (page) => {
           throw new Error('Tab did not wrap inside the mobile menu');
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Close menu', exact: true }).waitFor({ state: 'hidden', timeout: 4000 });
-        if (!(await menu.evaluate((button) => button === document.activeElement)))
-          throw new Error('Mobile menu did not restore keyboard focus');
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute('aria-label') === 'Open menu',
+        );
       }
     }
   }

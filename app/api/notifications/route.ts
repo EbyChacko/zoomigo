@@ -22,6 +22,14 @@ export async function GET() {
       tripId?: number | null,
     ) => {
       const content = `${title} ${body}`;
+      if (
+        tripId &&
+        (user.role === 'driver' || user.role === 'admin') &&
+        /approval needed|needs approval|^Updated (to-school|to-home) trip/i.test(
+          title,
+        )
+      )
+        return 'driver-trips';
       if (/payment|fee/i.test(content)) return 'fees-payments';
       if (/signup/i.test(content)) return 'admin-dashboard';
       if (/account/i.test(content)) return 'account';

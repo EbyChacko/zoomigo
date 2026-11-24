@@ -1,6 +1,7 @@
 import { env } from '@/lib/cloudflare-workers-shim';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
 import { expireUnattendedTrips } from '@/lib/trip-lifecycle';
+import { correctUnattendedTrip } from '@/lib/admin-trip-corrections';
 
 function dublinNow() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -220,6 +221,30 @@ export async function PATCH(
     const now = Date.now();
     if (!tripId)
       return Response.json({ error: 'Invalid trip.' }, { status: 400 });
+    if (body.action === 'correct_unattended') {
+      if (actor.role !== 'admin')
+        return Response.json(
+          { error: 'Administrator access required.' },
+          { status: 403 },
+        );
+      const { legDirection, status } = body;
+      if (
+        (legDirection !== 'school' && legDirection !== 'home') ||
+        (status !== 'accepted' &&
+          status !== 'completed' &&
+          status !== 'cancelled')
+      )
+        return Response.json(
+          { error: 'Choose a trip direction and a valid status.' },
+          { status: 400 },
+        );
+      return await correctUnattendedTrip(
+        tripId,
+        legDirection,
+        status,
+        actor.id,
+      );
+    }
     const requestedDirection =
       typeof body.direction === 'string' ? body.direction : '';
     if (['school', 'home', 'both'].includes(requestedDirection)) {
