@@ -131,7 +131,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const parent = await requireAppUser(['parent', 'driver', 'admin']);
+    const parent = await requireAppUser(['parent', 'driver', 'admin'], request);
     const body = (await request.json()) as {
       parentId?: number;
       schoolId?: number;

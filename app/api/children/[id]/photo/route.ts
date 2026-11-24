@@ -16,7 +16,10 @@ export async function GET(
        EXISTS (
          SELECT 1 FROM trip_children tc
          JOIN trip_legs tl ON tl.trip_id = tc.trip_id
+         JOIN trips t ON t.id = tc.trip_id
          WHERE tc.child_id = c.id AND tl.assigned_driver_id = ?
+         AND tl.status = 'accepted'
+         AND t.service_date = TO_CHAR(CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Dublin', 'YYYY-MM-DD')
        ) AS assignedDriver
        FROM children c WHERE c.id = ? AND c.active = 1`,
     )
@@ -31,7 +34,7 @@ export async function GET(
       !child ||
       (actor.role !== 'admin' &&
         child.parentId !== actor.id &&
-        !child.assignedDriver)
+        !(actor.role === 'driver' && child.assignedDriver))
     )
       return Response.json({ error: 'Photo not found.' }, { status: 404 });
     if (!child.photoKey)
@@ -45,6 +48,7 @@ export async function GET(
       headers: {
         'content-type': child.contentType || 'application/octet-stream',
         'cache-control': 'private, no-store',
+        'x-content-type-options': 'nosniff',
         'content-length': String(object.size),
       },
     });

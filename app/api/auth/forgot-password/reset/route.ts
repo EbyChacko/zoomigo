@@ -73,9 +73,10 @@ export async function POST(request: Request) {
 
     const consumed = await env.DB.prepare(
       `DELETE FROM password_reset_challenges
-       WHERE email=? AND code_hash=? AND expires_at>? RETURNING email`,
+       WHERE email=? AND code_hash=? AND expires_at>?
+       AND attempt_count < max_attempts RETURNING email`,
     )
-      .bind(email, challenge.codeHash, now)
+      .bind(email, challenge.codeHash, Date.now())
       .first<{ email: string }>();
     if (!consumed)
       return Response.json({ error: INVALID_CODE_MESSAGE }, { status: 400 });

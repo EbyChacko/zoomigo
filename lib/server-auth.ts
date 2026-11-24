@@ -35,7 +35,26 @@ export async function getAppUser(): Promise<AppUser | null> {
     .first<AppUser>();
 }
 
-export async function requireAppUser(allowed?: AppRole[]): Promise<AppUser> {
+export function requireTrustedOrigin(request: Request) {
+  const origin = request.headers.get('origin');
+  const trusted = [
+    new URL(request.url).origin,
+    process.env.ZOOMIGO_APP_ORIGIN,
+    'https://zoomigo.vercel.app',
+  ];
+  if (
+    origin
+      ? !trusted.includes(origin)
+      : request.headers.get('sec-fetch-site') === 'cross-site'
+  )
+    throw new Response('Invalid request origin.', { status: 403 });
+}
+
+export async function requireAppUser(
+  allowed?: AppRole[],
+  request?: Request,
+): Promise<AppUser> {
+  if (request) requireTrustedOrigin(request);
   const record = await getAppUser();
   if (!record) throw new Response('Authentication required', { status: 401 });
   if (!record.active || record.approvalStatus !== 'approved')

@@ -302,7 +302,7 @@ article.rounded-2xl.border {
   will-change: transform, opacity;
 }
 
-.floating-navbar.navbar-hidden {
+.floating-navbar.navbar-hidden:not(:focus-within) {
   opacity: 0;
   pointer-events: none;
   transform: translateY(calc(-100% - 2rem));

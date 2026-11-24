@@ -8,6 +8,7 @@ import {
   VERIFICATION_RESEND_DELAY_MS,
 } from '@/lib/email-verification';
 import { jsonError } from '@/lib/server-auth';
+import { reserveAuthEmailSend } from '@/lib/auth-email-budget';
 
 const GENERIC_MESSAGE =
   'If an active Zoomigo account uses this email, a reset code has been sent.';
@@ -42,6 +43,7 @@ export async function POST(request: Request) {
     if (user && (!previous || previous.resendAvailableAt <= now)) {
       const code = createVerificationCode();
       try {
+        await reserveAuthEmailSend();
         const codeHash = hashPasswordResetCode(email, code);
         await sendPasswordResetEmail({ email, fullName: user.fullName, code });
         await env.DB.prepare(
@@ -64,7 +66,8 @@ export async function POST(request: Request) {
           )
           .run();
       } catch (error) {
-        console.error('Password reset email delivery failed.', error);
+        if (!(error instanceof Response))
+          console.error('Password reset email delivery failed.', error);
       }
     }
 

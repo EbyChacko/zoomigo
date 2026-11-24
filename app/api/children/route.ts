@@ -1,5 +1,6 @@
 import { env } from '@/lib/cloudflare-workers-shim';
 import { jsonError, requireAppUser } from '@/lib/server-auth';
+import { readChildForm, validateChildPhoto } from '@/lib/child-photo.mjs';
 
 const childSelect = `SELECT c.id, c.parent_id AS parentId, c.school_id AS schoolId,
 COALESCE(NULLIF(c.full_name, ''), TRIM(c.first_name || ' ' || c.last_name)) AS fullName,
@@ -62,8 +63,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const actor = await requireAppUser(['parent', 'driver', 'admin']);
-    const form = await request.formData();
+    const actor = await requireAppUser(['parent', 'driver', 'admin'], request);
+    const form = await readChildForm(request);
     const value = (name: string) => {
       const entry = form.get(name);
       return typeof entry === 'string' ? entry.trim() : '';
@@ -99,18 +100,7 @@ export async function POST(request: Request) {
       return Response.json({ error: validationError }, { status: 400 });
     }
 
-    if (photo instanceof File && photo.size) {
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type))
-        return Response.json(
-          { error: 'Use a JPG, PNG, or WebP photo.' },
-          { status: 400 },
-        );
-      if (photo.size > 4 * 1024 * 1024)
-        return Response.json(
-          { error: 'The child photo must be smaller than 4 MB.' },
-          { status: 400 },
-        );
-    }
+    await validateChildPhoto(photo);
 
     const now = Date.now();
     const school = await env.DB.prepare(
@@ -201,8 +191,8 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const actor = await requireAppUser(['parent', 'driver', 'admin']);
-    const form = await request.formData();
+    const actor = await requireAppUser(['parent', 'driver', 'admin'], request);
+    const form = await readChildForm(request);
     const value = (name: string) => {
       const entry = form.get(name);
       return typeof entry === 'string' ? entry.trim() : '';
@@ -247,18 +237,7 @@ export async function PATCH(request: Request) {
     if (!ownedChild)
       return Response.json({ error: 'Student not found.' }, { status: 404 });
 
-    if (photo instanceof File && photo.size) {
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type))
-        return Response.json(
-          { error: 'Use a JPG, PNG, or WebP photo.' },
-          { status: 400 },
-        );
-      if (photo.size > 4 * 1024 * 1024)
-        return Response.json(
-          { error: 'The child photo must be smaller than 4 MB.' },
-          { status: 400 },
-        );
-    }
+    await validateChildPhoto(photo);
 
     const now = Date.now();
     const school = await env.DB.prepare(
@@ -375,7 +354,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const actor = await requireAppUser(['parent', 'driver', 'admin']);
+    const actor = await requireAppUser(['parent', 'driver', 'admin'], request);
     const body = (await request.json()) as { childId?: number };
     const childId = Number(body.childId);
     if (!childId)

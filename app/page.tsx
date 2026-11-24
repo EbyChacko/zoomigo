@@ -464,6 +464,10 @@ function useConfirmationDialog() {
 export default function HomePage() {
   const { confirmAction, confirmationDialog } = useConfirmationDialog();
   const [session, setSession] = useState<Session>({ status: 'loading' });
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const appLoad = useRef<AbortController | null>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [catalog, setCatalog] = useState<Catalog>({
     schools: [],
@@ -505,61 +509,86 @@ export default function HomePage() {
   };
 
   const loadApp = useCallback(async () => {
-    const profile = await fetch('/api/profile');
-    const nextSession = (await profile.json()) as Session;
-    setSession(nextSession);
-    if (profile.ok && nextSession.status === 'approved') {
+    appLoad.current?.abort();
+    const controller = new AbortController();
+    appLoad.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]);
+    async function read<T>(url: string): Promise<T> {
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw new Error('Could not load ' + url);
+      return (await response.json()) as T;
+    }
+    try {
+      const profile = await fetch('/api/profile', { signal });
+      if (controller.signal.aborted) return;
+      if (profile.status === 401) {
+        setSession({ status: 'signed_out' });
+        setLoadFailed(false);
+        return;
+      }
+      if (!profile.ok) throw new Error('Could not load profile');
+      const nextSession = (await profile.json()) as Session;
+      if (signal.aborted) return;
+      if (nextSession.status === 'pending' || nextSession.status === 'rejected') {
+        setSession(nextSession);
+        setLoadFailed(false);
+        return;
+      }
+      if (nextSession.status !== 'approved' || !nextSession.role)
+        throw new Error('Invalid account status');
+
       const [
-        tripResponse,
-        catalogResponse,
-        feeResponse,
-        parentFeeResponse,
-        driverFeeResponse,
+        nextTrips,
+        nextCatalog,
+        nextFees,
+        familyFees,
+        ownDriverFees,
+        notifications,
       ] = await Promise.all([
-        fetch('/api/trips'),
-        fetch('/api/catalog'),
-        fetch('/api/fees'),
+        read<Trip[]>('/api/trips'),
+        read<Catalog>('/api/catalog'),
+        read<FeeData>('/api/fees'),
         nextSession.role === 'driver' || nextSession.role === 'admin'
-          ? fetch('/api/fees?view=parent')
-          : Promise.resolve(null),
+          ? read<FeeData>('/api/fees?view=parent')
+          : null,
         nextSession.role === 'admin'
-          ? fetch('/api/fees?view=driver')
-          : Promise.resolve(null),
+          ? read<FeeData>('/api/fees?view=driver')
+          : null,
+        read<{ status: string }[]>('/api/notifications').catch(() => null),
       ]);
-      if (tripResponse.ok) setTrips((await tripResponse.json()) as Trip[]);
-      if (catalogResponse.ok) {
-        const nextCatalog = (await catalogResponse.json()) as Catalog;
-        setCatalog(nextCatalog);
-        setPrice(Number(nextCatalog.schools[0]?.price ?? 5));
+      if (controller.signal.aborted) return;
+      setTrips(nextTrips);
+      setCatalog(nextCatalog);
+      setPrice(Number(nextCatalog.schools[0]?.price ?? 5));
+      if (nextSession.role === 'admin') setAllFees(nextFees);
+      if (nextSession.role === 'parent') setParentFees(nextFees);
+      if (nextSession.role === 'driver') setDriverFees(nextFees);
+      if (familyFees) setParentFees(familyFees);
+      if (ownDriverFees) setDriverFees(ownDriverFees);
+      if (notifications)
+        setUnread(notifications.filter((item) => item.status !== 'read').length);
+      setSession(nextSession);
+      setLoadFailed(false);
+    } catch {
+      if (!controller.signal.aborted) {
+        setLoadFailed(true);
+        controller.abort();
       }
-      if (feeResponse.ok) {
-        const data = (await feeResponse.json()) as FeeData;
-        if (nextSession.role === 'admin') setAllFees(data);
-        else if (nextSession.role === 'driver') setDriverFees(data);
-        else setParentFees(data);
-      }
-      if (parentFeeResponse?.ok)
-        setParentFees((await parentFeeResponse.json()) as FeeData);
-      if (driverFeeResponse?.ok)
-        setDriverFees((await driverFeeResponse.json()) as FeeData);
-      const notificationResponse = await fetch('/api/notifications');
-      if (notificationResponse.ok) {
-        const items = (await notificationResponse.json()) as {
-          status: string;
-        }[];
-        setUnread(items.filter((item) => item.status !== 'read').length);
-      }
+    } finally {
+      if (appLoad.current === controller) appLoad.current = null;
     }
   }, []);
 
   useEffect(() => {
     void loadApp();
+    return () => appLoad.current?.abort();
   }, [loadApp]);
 
   useEffect(() => {
     if (session.status !== 'approved') return;
     const refresh = () => {
-      if (document.visibilityState === 'visible') void loadApp();
+      if (document.visibilityState === 'visible' && !appLoad.current)
+        void loadApp();
     };
     const timer = window.setInterval(refresh, 8000);
     window.addEventListener('focus', refresh);
@@ -570,6 +599,20 @@ export default function HomePage() {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [loadApp, session.status]);
+
+  const closeMenu = useCallback(() => {
+    setMobileNav(false);
+    window.requestAnimationFrame(() => menuButton.current?.focus());
+  }, []);
+
+  const retryLoad = async () => {
+    setRetrying(true);
+    try {
+      await loadApp();
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   const navigate = (section: string) => {
     setActiveSection(section);
@@ -720,6 +763,15 @@ export default function HomePage() {
     notify('Trip record removed.');
   };
 
+  if (loadFailed && session.status !== 'approved')
+    return (
+      <main className="auth-shell">
+        <section className="auth-card text-center">
+          <ZoomigoLogo className="mx-auto mb-6 w-48" />
+          <LoadNotice retrying={retrying} onRetry={retryLoad} />
+        </section>
+      </main>
+    );
   if (session.status === 'loading') return <LoadingScreen />;
   if (session.status === 'signed_out')
     return <AuthScreen onAuthenticated={loadApp} />;
@@ -767,7 +819,7 @@ export default function HomePage() {
   const showUtilityRail = utilityItems.length > 0;
   return (
     <main className="app-shell min-h-dvh overflow-x-clip bg-transparent text-foreground">
-      <a href="#dashboard-content" className="skip-link">
+      <a href="#dashboard-content" className="skip-link" inert={mobileNav}>
         Skip to main content
       </a>
       <Header
@@ -775,7 +827,9 @@ export default function HomePage() {
         sidebarExpanded={sidebarExpanded}
         onHome={() => navigate('dashboard')}
         onNotifications={() => setNotificationsOpen(true)}
-        onMenu={() => setMobileNav(!mobileNav)}
+        onMenu={() => setMobileNav(true)}
+        menuOpen={mobileNav}
+        menuButton={menuButton}
       />
       <div
         className={`w-full transition-[padding-left,padding-right] duration-200 ${showUtilityRail ? 'xl:pr-[224px]' : ''} ${sidebarExpanded ? 'lg:pl-[264px]' : 'lg:pl-[72px]'}`}
@@ -784,7 +838,7 @@ export default function HomePage() {
           role={role}
           name={session.fullName ?? 'Zoomigo user'}
           open={mobileNav}
-          onClose={() => setMobileNav(false)}
+          onClose={closeMenu}
           activeSection={displayedSection}
           onNavigate={navigate}
           collapsed={sidebarCollapsed}
@@ -793,8 +847,14 @@ export default function HomePage() {
         <RightUtilityRail role={role} items={utilityItems} />
         <section
           id="dashboard-content"
+          inert={mobileNav}
           className="content-viewport min-w-0 w-full max-w-full px-4 pb-5 pt-28 sm:px-5 lg:px-6 lg:pb-6 lg:pt-28"
         >
+          {loadFailed && (
+            <div className="mb-4">
+              <LoadNotice stale retrying={retrying} onRetry={retryLoad} />
+            </div>
+          )}
           {displayedSection === 'account' ? (
             <AccountSettings
               session={session}
@@ -909,6 +969,23 @@ function AuthScreen({
   const [resendSeconds, setResendSeconds] = useState(0);
   const [forgotPassword, setForgotPassword] = useState(false);
 
+  async function sendAuthRequest<T>(endpoint: string, body: object) {
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(35_000),
+      });
+      return { ok: response.ok, result: (await response.json()) as T };
+    } catch {
+      setError('Zoomigo could not complete the request. Please try again.');
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
+
   useEffect(() => {
     void fetch('/api/auth/setup-admin')
       .then(async (response) => {
@@ -954,18 +1031,14 @@ function AuthScreen({
           : '/api/auth/setup-admin';
     const body = Object.fromEntries(form.entries());
     if (authMode === 'signup') body.role = signupRole;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const result = (await response.json()) as {
+    const response = await sendAuthRequest<{
       error?: string;
       email?: string;
       maskedEmail?: string;
       resendAfterSeconds?: number;
-    };
-    setSaving(false);
+    }>(endpoint, body);
+    if (!response) return;
+    const { result } = response;
     if (!response.ok) {
       setError(result.error ?? 'Unable to continue. Please try again.');
       return;
@@ -989,16 +1062,15 @@ function AuthScreen({
     setSaving(true);
     setError('');
     const form = new FormData(event.currentTarget);
-    const response = await fetch('/api/signup/verify', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
+    const response = await sendAuthRequest<{ error?: string }>(
+      '/api/signup/verify',
+      {
         email: verification.email,
         code: form.get('code'),
-      }),
-    });
-    const result = (await response.json()) as { error?: string };
-    setSaving(false);
+      },
+    );
+    if (!response) return;
+    const { result } = response;
     if (!response.ok) {
       setError(result.error ?? 'The email could not be verified.');
       return;
@@ -1011,17 +1083,13 @@ function AuthScreen({
     if (!verification || resendSeconds > 0) return;
     setSaving(true);
     setError('');
-    const response = await fetch('/api/signup/resend', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: verification.email }),
-    });
-    const result = (await response.json()) as {
+    const response = await sendAuthRequest<{
       error?: string;
       resendAfterSeconds?: number;
       retryAfterSeconds?: number;
-    };
-    setSaving(false);
+    }>('/api/signup/resend', { email: verification.email });
+    if (!response) return;
+    const { result } = response;
     if (!response.ok) {
       setError(result.error ?? 'A new code could not be sent.');
       if (result.retryAfterSeconds) setResendSeconds(result.retryAfterSeconds);
@@ -1221,6 +1289,11 @@ function AuthScreen({
           )}
 
           <div className="mt-4 space-y-3">
+            {authMode === 'admin-setup' && (
+              <Field label="Administrator setup code">
+                <input name="setupCode" type="password" required autoComplete="off" className="form-control" />
+              </Field>
+            )}
             <Field label="Email address">
               <input
                 name="email"
@@ -1640,10 +1713,46 @@ function LoadingScreen() {
     <main className="auth-shell" aria-busy="true">
       <section className="auth-card text-center">
         <ZoomigoLogo className="mx-auto mb-6 w-48" />
-        <span className="mx-auto block size-10 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
+        <span
+          aria-hidden="true"
+          className="mx-auto block size-10 rounded-full border-4 border-primary/20 border-t-primary motion-safe:animate-spin"
+        />
         <p className="mt-4 font-bold">Loading your Zoomigo account…</p>
       </section>
     </main>
+  );
+}
+
+function LoadNotice({
+  stale = false,
+  retrying,
+  onRetry,
+}: {
+  stale?: boolean;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-2xl border border-[#FFE66D] bg-[#fffdf5] p-4 text-left text-[#202A44] sm:flex-row sm:items-center sm:justify-between">
+      <div role="alert">
+        <p className="font-black">
+          {stale ? 'Could not refresh Zoomigo' : 'Could not load Zoomigo'}
+        </p>
+        <p className="mt-1 text-sm text-[#526078]">
+          {stale
+            ? 'You’re viewing the last loaded details. Try again for the latest information.'
+            : 'Check your connection and try again.'}
+        </p>
+      </div>
+      <button
+        type="button"
+        className="min-h-11 shrink-0 rounded-xl bg-[#202A44] px-4 text-sm font-bold text-white hover:bg-[#6C4BD3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] disabled:opacity-70"
+        disabled={retrying}
+        onClick={onRetry}
+      >
+        {retrying ? 'Retrying…' : 'Try again'}
+      </button>
+    </div>
   );
 }
 
@@ -1820,12 +1929,16 @@ function Header({
   onHome,
   onNotifications,
   onMenu,
+  menuOpen,
+  menuButton,
 }: {
   unread: number;
   sidebarExpanded: boolean;
   onHome: () => void;
   onNotifications: () => void;
   onMenu: () => void;
+  menuOpen: boolean;
+  menuButton: React.Ref<HTMLButtonElement>;
 }) {
   const [hidden, setHidden] = useState(false);
   const lastScrollTop = useRef(0);
@@ -1851,11 +1964,16 @@ function Header({
 
   return (
     <header
+      inert={menuOpen}
       className={`floating-navbar fixed left-3 right-3 top-4 z-40 rounded-full border border-white/80 bg-white/65 shadow-[0_14px_40px_rgba(32,42,68,.14)] backdrop-blur-2xl transition-[transform,opacity,left] duration-300 sm:left-5 sm:right-5 lg:right-5 ${sidebarExpanded ? 'lg:left-[284px]' : 'lg:left-[92px]'} ${hidden ? 'navbar-hidden' : ''}`}
     >
       <div className="grid h-16 w-full grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 px-3 sm:px-4 lg:grid-cols-[minmax(0,1fr)_44px] lg:px-6">
         <button
+          ref={menuButton}
+          type="button"
           aria-label="Open menu"
+          aria-controls="role-sidebar"
+          aria-expanded={menuOpen}
           onClick={onMenu}
           className="icon-button lg:hidden"
         >
@@ -2131,6 +2249,40 @@ function Sidebar({
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
 }) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    closeButton.current?.focus();
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    function handleMenuKeys(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Tab') return;
+      const buttons = closeButton.current
+        ?.closest('aside')
+        ?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+      const visibleButtons = Array.from(buttons ?? []).filter(
+        (button) => button.getClientRects().length > 0,
+      );
+      const first = visibleButtons[0];
+      const last = visibleButtons.at(-1);
+      if (event.shiftKey && document.activeElement === first && last) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last && first) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    function closeOnResize() {
+      if (desktop.matches) onClose();
+    }
+    window.addEventListener('keydown', handleMenuKeys);
+    desktop.addEventListener('change', closeOnResize);
+    return () => {
+      window.removeEventListener('keydown', handleMenuKeys);
+      desktop.removeEventListener('change', closeOnResize);
+    };
+  }, [onClose, open]);
   const menus = {
     parent: [
       {
@@ -2187,15 +2339,20 @@ function Sidebar({
   } as const;
   return (
     <>
-      <button
-        aria-label="Close menu overlay"
+      <div
+        aria-hidden="true"
         onClick={onClose}
         className={`fixed inset-0 z-40 bg-black/20 lg:hidden ${open ? 'block' : 'hidden'}`}
       />
       <aside
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'lg:w-[72px]' : 'lg:w-[264px]'} glass-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(292px,90vw)] flex-col overflow-x-hidden overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-2xl transition-[transform,width] duration-200 lg:bottom-0 lg:top-0 lg:z-50 lg:h-dvh lg:translate-x-0 lg:overflow-visible lg:px-3 lg:pt-16`}
+        id="role-sidebar"
+        aria-label="Main menu"
+        role={open ? 'dialog' : undefined}
+        aria-modal={open || undefined}
+        className={`${open ? 'visible translate-x-0' : 'invisible -translate-x-full lg:visible'} ${collapsed ? 'lg:w-[72px]' : 'lg:w-[264px]'} glass-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(292px,90vw)] flex-col overflow-x-hidden overflow-y-auto border-r border-white/25 bg-[#202A44]/88 px-4 pb-6 pt-20 text-white shadow-2xl backdrop-blur-2xl motion-safe:transition-[transform,width] duration-200 lg:bottom-0 lg:top-0 lg:z-50 lg:h-dvh lg:translate-x-0 lg:overflow-visible lg:px-3 lg:pt-16`}
       >
         <button
+          ref={closeButton}
           type="button"
           onClick={onClose}
           aria-label="Close menu"
@@ -2254,7 +2411,7 @@ function Sidebar({
                     aria-label={label}
                     onClick={() => {
                       onNavigate(section);
-                      onClose();
+                      if (open) onClose();
                     }}
                     className={`group/sidebar-item relative z-0 flex min-h-11 w-full items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-bold lg:px-[15px] ${collapsed ? 'collapsed-sidebar-item lg:w-12 lg:overflow-hidden' : 'transition-colors'} ${activeSection === section || (section === 'admin-dashboard' && activeSection === 'dashboard') ? 'bg-white/90 text-[#202A44] shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
                   >

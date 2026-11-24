@@ -15,7 +15,7 @@ export async function GET() {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await requireAppUser(['admin']);
+    const admin = await requireAppUser(['admin'], request);
     const body = (await request.json()) as { userId?: number };
     const userId = Number(body.userId);
     if (!userId)
@@ -84,7 +84,7 @@ export async function DELETE(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await requireAppUser(['admin']);
+    const admin = await requireAppUser(['admin'], request);
     const body = (await request.json()) as {
       userId?: number;
       role?: string;

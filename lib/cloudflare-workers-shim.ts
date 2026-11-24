@@ -1,4 +1,5 @@
 import { Pool, types, type PoolClient, type QueryResultRow } from 'pg';
+import { databaseConnection } from './database-connection.mjs';
 
 // Zoomigo stores millisecond timestamps and numeric identifiers as BIGINT.
 // They remain below JavaScript's safe-integer limit, so preserve the numeric
@@ -25,8 +26,7 @@ function getPool() {
   if (!process.env.DATABASE_URL)
     throw new Error('DATABASE_URL is required for the Zoomigo backend.');
   globalThis.__zoomigoPostgresPool ??= new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
+    ...databaseConnection(process.env.DATABASE_URL),
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
@@ -116,14 +116,11 @@ function numberQuestionMarkParameters(source: string) {
 function postgresSql(source: string) {
   return numberQuestionMarkParameters(
     source
-    .replace(
-      /json_extract\(([^,]+),\s*'\$\.([^']+)'\)/g,
-      "jsonb_extract_path_text(($1)::jsonb, '$2')",
-    )
-    .replace(
-      /\bAS\s+([a-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*)\b/g,
-      'AS "$1"',
-    ),
+      .replace(
+        /json_extract\(([^,]+),\s*'\$\.([^']+)'\)/g,
+        "jsonb_extract_path_text(($1)::jsonb, '$2')",
+      )
+      .replace(/\bAS\s+([a-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*)\b/g, 'AS "$1"'),
   );
 }
 
@@ -138,17 +135,28 @@ class PostgresStatement {
   readonly query: string;
   readonly values: unknown[];
 
-  constructor(query: string, values: unknown[] = []) {
+  constructor(
+    query: string,
+    values: unknown[] = [],
+    private readonly client?: PoolClient,
+  ) {
     this.query = query;
     this.values = values;
   }
 
   bind(...values: unknown[]) {
-    return new PostgresStatement(this.query, values.map(postgresValue));
+    return new PostgresStatement(
+      this.query,
+      values.map(postgresValue),
+      this.client,
+    );
   }
 
   private execute(client?: PoolClient) {
-    return (client ?? getPool()).query(postgresSql(this.query), this.values);
+    return (client ?? this.client ?? getPool()).query(
+      postgresSql(this.query),
+      this.values,
+    );
   }
 
   async all<T extends QueryResultRow = Record<string, unknown>>() {
@@ -185,19 +193,30 @@ class PostgresStatement {
 }
 
 class PostgresD1Adapter {
+  constructor(private readonly client?: PoolClient) {}
+
   prepare(query: string) {
-    return new PostgresStatement(query);
+    return new PostgresStatement(query, [], this.client);
   }
 
-  async batch(statements: PostgresStatement[]) {
+  async batch(statements: PostgresStatement[]): Promise<D1Result[]> {
+    if (!this.client) return this.transaction((db) => db.batch(statements));
+    const results: D1Result[] = [];
+    for (const statement of statements)
+      results.push(await statement.executeWith(this.client));
+    return results;
+  }
+
+  async transaction<T>(
+    work: (db: PostgresD1Adapter) => Promise<T>,
+  ): Promise<T> {
+    if (this.client) throw new Error('Nested transactions are unsupported.');
     const client = await getPool().connect();
     try {
       await client.query('BEGIN');
-      const results = [];
-      for (const statement of statements)
-        results.push(await statement.executeWith(client));
+      const result = await work(new PostgresD1Adapter(client));
       await client.query('COMMIT');
-      return results;
+      return result;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;

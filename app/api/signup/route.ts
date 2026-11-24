@@ -10,6 +10,7 @@ import {
 } from '@/lib/email-verification';
 import { createPasswordRecord, validatePassword } from '@/lib/password-auth';
 import { jsonError } from '@/lib/server-auth';
+import { reserveAuthEmailSend } from '@/lib/auth-email-budget';
 
 export async function POST(request: Request) {
   try {
@@ -68,6 +69,7 @@ export async function POST(request: Request) {
         { status: 429 },
       );
 
+    await reserveAuthEmailSend();
     const code = createVerificationCode();
     const codeHash = hashVerificationCode(email, code);
     const passwordRecord = await createPasswordRecord(password);

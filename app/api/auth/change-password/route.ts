@@ -12,44 +12,11 @@ import {
   sessionCookie,
 } from '@/lib/server-auth';
 
-const MAX_ATTEMPTS = 5;
-const WINDOW_MS = 15 * 60 * 1000;
-
-type LoginAttempt = {
-  attemptCount: number;
-  windowStartedAt: number;
-  lockedUntil?: number | null;
-};
-
-async function recordFailedAttempt(
-  email: string,
-  previous?: LoginAttempt | null,
-) {
-  const now = Date.now();
-  const inWindow = previous && now - previous.windowStartedAt < WINDOW_MS;
-  const attemptCount = inWindow ? previous.attemptCount + 1 : 1;
-  const windowStartedAt = inWindow ? previous.windowStartedAt : now;
-  const lockedUntil = attemptCount >= MAX_ATTEMPTS ? now + WINDOW_MS : null;
-  await env.DB.prepare(
-    `INSERT INTO login_attempts (email, attempt_count, window_started_at, locked_until)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(email) DO UPDATE SET attempt_count=excluded.attempt_count,
-     window_started_at=excluded.window_started_at, locked_until=excluded.locked_until`,
-  )
-    .bind(email, attemptCount, windowStartedAt, lockedUntil)
-    .run();
-}
+import { reservePasswordAttempt } from '@/lib/password-attempts';
 
 export async function PATCH(request: Request) {
   try {
-    const origin = request.headers.get('origin');
-    if (origin && origin !== new URL(request.url).origin)
-      return Response.json(
-        { error: 'Invalid request origin.' },
-        { status: 403 },
-      );
-
-    const appUser = await requireAppUser();
+    const appUser = await requireAppUser(undefined, request);
     const body = (await request.json()) as {
       currentPassword?: string;
       newPassword?: string;
@@ -66,14 +33,7 @@ export async function PATCH(request: Request) {
       return Response.json({ error: passwordError }, { status: 400 });
 
     const email = appUser.email.trim().toLowerCase();
-    const attempt = await env.DB.prepare(
-      `SELECT attempt_count AS "attemptCount",
-       window_started_at AS "windowStartedAt", locked_until AS "lockedUntil"
-       FROM login_attempts WHERE email=?`,
-    )
-      .bind(email)
-      .first<LoginAttempt>();
-    if (attempt?.lockedUntil && attempt.lockedUntil > Date.now())
+    if (!(await reservePasswordAttempt(email)))
       return Response.json(
         { error: 'Too many attempts. Try again in 15 minutes.' },
         { status: 429 },
@@ -104,7 +64,6 @@ export async function PATCH(request: Request) {
       user.passwordIterations,
     );
     if (!currentPasswordValid) {
-      await recordFailedAttempt(email, attempt);
       return Response.json(
         { error: 'Current password is incorrect.' },
         { status: 401 },

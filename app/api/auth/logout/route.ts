@@ -3,12 +3,14 @@ import { cookies } from 'next/headers';
 import {
   clearSessionCookie,
   jsonError,
+  requireTrustedOrigin,
   SESSION_COOKIE,
 } from '@/lib/server-auth';
 import { hashSessionToken } from '@/lib/password-auth';
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
+    requireTrustedOrigin(request);
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE)?.value;
     if (token)

@@ -8,6 +8,7 @@ import {
   VERIFICATION_RESEND_DELAY_MS,
 } from '@/lib/email-verification';
 import { jsonError } from '@/lib/server-auth';
+import { reserveAuthEmailSend } from '@/lib/auth-email-budget';
 
 export async function POST(request: Request) {
   try {
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
         { status: 429 },
       );
 
+    await reserveAuthEmailSend();
     const code = createVerificationCode();
     await sendVerificationEmail({
       email,

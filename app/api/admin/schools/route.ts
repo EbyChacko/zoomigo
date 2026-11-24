@@ -3,7 +3,7 @@ import { jsonError, requireAppUser } from '@/lib/server-auth';
 
 export async function POST(request: Request) {
   try {
-    const admin = await requireAppUser(['admin']);
+    const admin = await requireAppUser(['admin'], request);
     const body = (await request.json()) as {
       schoolId?: number;
       name?: string;
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await requireAppUser(['admin']);
+    const admin = await requireAppUser(['admin'], request);
     const body = (await request.json()) as { schoolId?: number };
     const schoolId = Number(body.schoolId);
     if (!schoolId)

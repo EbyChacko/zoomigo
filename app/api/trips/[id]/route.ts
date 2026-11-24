@@ -25,7 +25,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const actor = await requireAppUser(['parent', 'driver', 'admin']);
+    const actor = await requireAppUser(['parent', 'driver', 'admin'], request);
     await expireUnattendedTrips();
     const tripId = Number((await params).id);
     if (!tripId)
@@ -213,7 +213,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const actor = await requireAppUser();
+    const actor = await requireAppUser(undefined, request);
     await expireUnattendedTrips();
     const tripId = Number((await params).id);
     const body = (await request.json()) as Record<string, unknown>;
@@ -564,30 +564,52 @@ export async function PATCH(
           { error: 'Choose an active approved driver.' },
           { status: 400 },
         );
-      const transferResult = await env.DB.prepare(
-        `UPDATE trip_legs SET assigned_driver_id=?,status='awaiting',updated_at=?
+      await env.DB.transaction(async (db) => {
+        const fees = await db
+          .prepare(
+            'SELECT f.id FROM fees f JOIN trip_legs tl ON tl.id=f.trip_leg_id WHERE f.trip_id=? AND f.direction=? AND tl.assigned_driver_id=? FOR UPDATE OF f',
+          )
+          .bind(tripId, legDirection, actor.id)
+          .all<{ id: number }>();
+        const payment = await db
+          .prepare(
+            'SELECT 1 FROM payments WHERE fee_id=ANY(?::bigint[]) LIMIT 1',
+          )
+          .bind(fees.results.map((fee) => fee.id))
+          .first();
+        if (payment)
+          throw Response.json(
+            { error: 'A trip with a recorded payment cannot be transferred.' },
+            { status: 409 },
+          );
+        const transferResult = await db
+          .prepare(
+            `UPDATE trip_legs SET assigned_driver_id=?,status='awaiting',updated_at=?
                WHERE trip_id=? AND direction=? AND status IN ('awaiting','accepted','declined') AND assigned_driver_id=? AND assigned_driver_id!=?`,
-      )
-        .bind(target, now, tripId, legDirection, actor.id, target)
-        .run();
-      if (!transferResult.meta.changes)
-        return Response.json(
-          {
-            error:
-              'Only the assigned driver can transfer this trip to a different driver.',
-          },
-          { status: 409 },
-        );
-      await env.DB.prepare(
-        "UPDATE fees SET driver_id=?,status='awaiting_approval',approved_at=NULL,updated_at=? WHERE trip_id=? AND direction=?",
-      )
-        .bind(target, now, tripId, legDirection)
-        .run();
-      await env.DB.prepare(
-        "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Transferred trip needs approval','A trip was transferred to you. Please review and accept if available.','delivered',?)",
-      )
-        .bind(target, tripId, now)
-        .run();
+          )
+          .bind(target, now, tripId, legDirection, actor.id, target)
+          .run();
+        if (!transferResult.meta.changes)
+          throw Response.json(
+            {
+              error:
+                'Only the assigned driver can transfer this trip to a different driver.',
+            },
+            { status: 409 },
+          );
+        await db
+          .prepare(
+            "UPDATE fees SET driver_id=?,status='awaiting_approval',approved_at=NULL,updated_at=? WHERE trip_id=? AND direction=?",
+          )
+          .bind(target, now, tripId, legDirection)
+          .run();
+        await db
+          .prepare(
+            "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Transferred trip needs approval','A trip was transferred to you. Please review and accept if available.','delivered',?)",
+          )
+          .bind(target, tripId, now)
+          .run();
+      });
     } else return Response.json({ error: 'Invalid action.' }, { status: 400 });
     const trip = await env.DB.prepare(
       'SELECT parent_id AS parentId FROM trips WHERE id=?',

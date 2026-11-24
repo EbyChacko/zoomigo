@@ -68,6 +68,11 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   locked_until BIGINT
 );
 
+CREATE TABLE IF NOT EXISTS auth_email_send_budget (
+  window_start BIGINT PRIMARY KEY,
+  send_count INTEGER NOT NULL CHECK (send_count > 0)
+);
+
 CREATE TABLE IF NOT EXISTS password_reset_challenges (
   email TEXT PRIMARY KEY,
   code_hash TEXT NOT NULL,

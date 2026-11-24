@@ -13,7 +13,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const user = await requireAppUser();
+    const user = await requireAppUser(undefined, request);
     const body = (await request.json()) as {
       fullName?: string;
       phone?: string;
