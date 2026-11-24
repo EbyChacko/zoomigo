@@ -230,20 +230,13 @@ export async function PATCH(
       const { legDirection, status } = body;
       if (
         (legDirection !== 'school' && legDirection !== 'home') ||
-        (status !== 'accepted' &&
-          status !== 'completed' &&
-          status !== 'cancelled')
+        status !== 'accepted'
       )
         return Response.json(
-          { error: 'Choose a trip direction and a valid status.' },
+          { error: 'Choose a trip direction to confirm.' },
           { status: 400 },
         );
-      return await correctUnattendedTrip(
-        tripId,
-        legDirection,
-        status,
-        actor.id,
-      );
+      return await correctUnattendedTrip(tripId, legDirection, actor.id);
     }
     const requestedDirection =
       typeof body.direction === 'string' ? body.direction : '';
@@ -662,6 +655,14 @@ export async function PATCH(
     await env.DB.prepare('UPDATE trips SET status=?, updated_at=? WHERE id=?')
       .bind(aggregate, now, tripId)
       .run();
+    const notificationStatus =
+      {
+        accept: 'confirmed',
+        complete: 'completed',
+        decline: 'unavailable',
+        transfer: 'transferred',
+        reassign: 'awaiting driver confirmation',
+      }[action] || aggregate;
     if (trip?.parentId)
       await env.DB.prepare(
         "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Trip status updated',?,'delivered',?)",
@@ -669,7 +670,7 @@ export async function PATCH(
         .bind(
           trip.parentId,
           tripId,
-          `Your ${legDirection} trip is now ${aggregate}.`,
+          `Your ${legDirection === 'school' ? 'to-school' : 'to-home'} trip is now ${notificationStatus}.`,
           now,
         )
         .run();

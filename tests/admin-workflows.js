@@ -100,16 +100,36 @@ async (page) => {
       await page.locator('.booking-dot').first().getByRole('button').click();
       const dialog = page.getByRole('dialog');
       await dialog.getByText('Test Child', { exact: true }).waitFor();
-      await dialog.getByRole('button', { name: /approve to school/i }).click();
-      await page.getByRole('dialog', { name: /correct trip/i }).waitFor();
+      const card = dialog.getByRole('article').filter({ hasText: 'Test Child' });
+      await card.locator('header').getByText('Test Child', { exact: true }).waitFor();
+      await card.locator('header').getByText('Test Family', { exact: true }).waitFor();
+      if (await card.getByRole('button', { name: /completed|cancel to school/i }).count())
+        throw new Error('Unattended card has extra status actions');
+      await card.getByRole('button', { name: /confirm to school/i }).click();
+      await page.getByRole('dialog', { name: /confirm unattended trip/i }).waitFor();
       await page.getByRole('button', { name: 'Go back' }).click();
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.locator('.booking-dot').first().getByRole('button').click();
-      await page.getByText('Test Child', { exact: true }).waitFor();
+      const item = page.getByRole('button', { name: /view trip for test child/i });
+      await item.waitFor();
       if (await dialog.count())
         throw new Error('Desktop showed a mobile modal');
+      await item.click();
+      await page.getByRole('dialog').getByText('Test Child', { exact: true }).waitFor();
+    },
+    async function driverMobileCalendar() {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(base + '/?section=driver-trips');
+      await page.locator('.booking-dot').first().getByRole('button').click();
+      const dayDialog = page.getByRole('dialog', { name: /bookings on/i });
+      await dayDialog.getByText('Assigned Child', { exact: true }).waitFor();
+      if (await dayDialog.getByText('Test Child', { exact: true }).count())
+        throw new Error('Driver popup showed an unassigned child');
+      await dayDialog.getByRole('button', { name: 'View trip details' }).click();
+      await page.getByRole('dialog', { name: 'Assigned Child' })
+        .getByRole('button', { name: 'Confirm trip' }).waitFor();
     },
     async function notificationDeepLink() {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -118,7 +138,7 @@ async (page) => {
       await page.getByRole('button', { name: /trip approval needed/i }).click();
       await page
         .getByRole('dialog', { name: 'Assigned Child' })
-        .getByRole('button', { name: 'Accept' })
+        .getByRole('button', { name: 'Confirm trip' })
         .waitFor();
       if (!page.url().includes('section=driver-trips'))
         throw new Error('Driver dashboard deep link missing');
@@ -182,5 +202,5 @@ async (page) => {
     }
   }
   if (errors.length) throw new Error(errors.join('\n'));
-  return '6 admin workflow scenarios passed';
+  return '7 admin and driver workflow scenarios passed';
 }

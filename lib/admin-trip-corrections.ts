@@ -3,7 +3,6 @@ import { env } from '@/lib/cloudflare-workers-shim';
 export async function correctUnattendedTrip(
   tripId: number,
   direction: 'school' | 'home',
-  status: 'accepted' | 'completed' | 'cancelled',
   adminId: number,
 ) {
   return env.DB.transaction(async (db) => {
@@ -31,47 +30,38 @@ export async function correctUnattendedTrip(
       );
     if (leg.status !== 'unattended')
       throw Response.json(
-        { error: 'Only an unattended direction can be corrected.' },
+        { error: 'Only an unattended direction can be confirmed.' },
         { status: 409 },
       );
-    const charge = status !== 'cancelled';
-    if (charge && (!fee || !leg.driverId))
+    if (!fee || !leg.driverId)
       throw Response.json(
         {
           error:
-            'An assigned driver and a fee record are required to approve this direction.',
+            'An assigned driver and a fee record are required to confirm this direction.',
         },
         { status: 409 },
       );
-    const paid =
-      fee &&
-      (await db
-        .prepare('SELECT 1 FROM payments WHERE fee_id=? LIMIT 1')
-        .bind(fee.id)
-        .first());
-    if (paid || (fee && !['void', 'awaiting_approval'].includes(fee.status)))
+    const paid = await db
+      .prepare('SELECT 1 FROM payments WHERE fee_id=? LIMIT 1')
+      .bind(fee.id)
+      .first();
+    if (paid || !['void', 'awaiting_approval'].includes(fee.status))
       throw Response.json(
         { error: 'This direction already has an active fee or payment.' },
         { status: 409 },
       );
     const now = Date.now();
+    const status = 'accepted';
     await db
       .prepare('UPDATE trip_legs SET status=?,updated_at=? WHERE id=?')
       .bind(status, now, leg.id)
       .run();
-    if (fee)
-      await db
-        .prepare(
-          'UPDATE fees SET status=?,driver_id=?,approved_at=?,updated_at=? WHERE id=?',
-        )
-        .bind(
-          charge ? 'due' : 'void',
-          leg.driverId,
-          charge ? now : null,
-          now,
-          fee.id,
-        )
-        .run();
+    await db
+      .prepare(
+        "UPDATE fees SET status='due',driver_id=?,approved_at=?,updated_at=? WHERE id=?",
+      )
+      .bind(leg.driverId, now, now, fee.id)
+      .run();
     const rows = await db
       .prepare('SELECT status FROM trip_legs WHERE trip_id=?')
       .bind(tripId)
@@ -93,9 +83,7 @@ export async function correctUnattendedTrip(
       .bind(aggregate, now, tripId)
       .run();
     const label = direction === 'school' ? 'to-school' : 'to-home';
-    const recipients = new Set(
-      [trip.parentId, leg.driverId].filter((id) => id !== null),
-    );
+    const recipients = new Set([trip.parentId, leg.driverId]);
     await db.batch([
       db
         .prepare(
@@ -110,12 +98,12 @@ export async function correctUnattendedTrip(
       ...Array.from(recipients, (id) =>
         db
           .prepare(
-            "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Trip status corrected',?,'delivered',?)",
+            "INSERT INTO notifications (user_id,trip_id,channel,title,body,status,created_at) VALUES (?,?,'in_app','Trip confirmed',?,'delivered',?)",
           )
           .bind(
             id,
             tripId,
-            `An administrator marked the ${label} trip as ${status}. ${charge ? 'The original fare is now due.' : 'No fee is due.'}`,
+            `An administrator confirmed the ${label} trip. The original fare is now due.`,
             now,
           ),
       ),

@@ -203,8 +203,8 @@ await test(
           Date.now() + 60_000,
         ],
       );
-      const correct = (sessionToken, status, bookingId = trip) =>
-        fetch(testOrigin + '/api/trips/' + bookingId, {
+      const correct = (sessionToken, status) =>
+        fetch(testOrigin + '/api/trips/' + trip, {
           method: 'PATCH',
           headers: {
             Origin: testOrigin,
@@ -231,15 +231,17 @@ await test(
         "INSERT INTO fees (trip_id,trip_leg_id,parent_id,child_id,driver_id,service_date,direction,amount,status,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,'2099-02-01','home',5,'void',0,0)",
         [trip, home, parent, child, driver],
       );
-      assert.equal((await correct(token, 'completed')).status, 403);
-      assert.equal((await correct(adminToken, 'completed')).status, 200);
-      assert.equal((await correct(adminToken, 'cancelled')).status, 409);
+      assert.equal((await correct(token, 'accepted')).status, 403);
+      assert.equal((await correct(adminToken, 'completed')).status, 400);
+      assert.equal((await correct(adminToken, 'cancelled')).status, 400);
+      assert.equal((await correct(adminToken, 'accepted')).status, 200);
+      assert.equal((await correct(adminToken, 'accepted')).status, 409);
       const corrected = await db.query(
         'SELECT tl.status AS leg_status, f.status AS fee_status, f.amount FROM trip_legs tl JOIN fees f ON f.trip_leg_id=tl.id WHERE tl.id=$1',
         [home],
       );
       assert.deepEqual(corrected.rows[0], {
-        leg_status: 'completed',
+        leg_status: 'accepted',
         fee_status: 'due',
         amount: 5,
       });
@@ -248,36 +250,6 @@ await test(
           .status,
         'paid',
       );
-      for (const [status, date, expectedFee] of [
-        ['accepted', '2099-02-02', 'due'],
-        ['cancelled', '2099-02-03', 'void'],
-      ]) {
-        const bookingId = (
-          await db.query(
-            "INSERT INTO trips (parent_id,school_id,service_date,pickup_time,direction,pickup_address,pickup_eircode,child_count,price_per_child_per_leg,total_price,status,assigned_driver_id,closes_at,created_at,updated_at) VALUES ($1,$2,$3,'15:00','home','Test','Test',1,5,5,'unattended',$4,0,0,0) RETURNING id",
-            [parent, school, date, driver],
-          )
-        ).rows[0].id;
-        const legId = (
-          await db.query(
-            "INSERT INTO trip_legs (trip_id,direction,pickup_time,assigned_driver_id,status,updated_at) VALUES ($1,'home','15:00',$2,'unattended',0) RETURNING id",
-            [bookingId, driver],
-          )
-        ).rows[0].id;
-        await db.query(
-          "INSERT INTO fees (trip_id,trip_leg_id,parent_id,child_id,driver_id,service_date,direction,amount,status,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,'home',5,'void',0,0)",
-          [bookingId, legId, parent, child, driver, date],
-        );
-        assert.equal(
-          (await correct(adminToken, status, bookingId)).status,
-          200,
-        );
-        const outcome = await db.query(
-          'SELECT t.status, f.status AS fee_status FROM trips t JOIN fees f ON f.trip_id=t.id WHERE t.id=$1',
-          [bookingId],
-        );
-        assert.deepEqual(outcome.rows[0], { status, fee_status: expectedFee });
-      }
       await db.query(
         "INSERT INTO notifications (user_id,trip_id,title,body,created_at) VALUES ($1,$2,'To-school trip approval needed','Review the trip', $3)",
         [admin, trip, Date.now()],

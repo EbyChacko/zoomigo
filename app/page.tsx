@@ -748,16 +748,12 @@ export default function HomePage() {
     );
   };
 
-  const correctTrip = async (
-    trip: Trip,
-    legDirection: 'school' | 'home',
-    status: 'accepted' | 'completed' | 'cancelled',
-  ) => {
+  const correctTrip = async (trip: Trip, legDirection: 'school' | 'home') => {
     if (
       !(await confirmAction({
-        title: 'Correct trip status?',
-        message: `Mark the ${directionStyle[legDirection].short.toLowerCase()} trip for ${trip.children.join(' & ')} as ${status}? ${status === 'cancelled' ? 'No fee will be due.' : 'The original fare will become due.'}`,
-        confirmLabel: 'Save correction',
+        title: 'Confirm unattended trip?',
+        message: `Confirm the ${directionStyle[legDirection].short.toLowerCase()} trip for ${trip.children.join(' & ')}? The original fare will become due.`,
+        confirmLabel: 'Confirm trip',
       }))
     )
       return null;
@@ -768,7 +764,7 @@ export default function HomePage() {
         body: JSON.stringify({
           action: 'correct_unattended',
           legDirection,
-          status,
+          status: 'accepted',
         }),
       });
       if (!response.ok) {
@@ -776,7 +772,7 @@ export default function HomePage() {
         return String(result.error ?? 'Could not correct the trip.');
       }
       await loadApp();
-      notify('Trip status corrected.');
+      notify('Trip confirmed.');
       return null;
     } catch {
       return 'The correction could not be confirmed. Refresh the booking before retrying.';
@@ -3735,7 +3731,7 @@ function FeesDashboard({
                   ) && (
                     <div className="flex flex-col gap-2 border-t border-[#e6d9d4] bg-[#fff8f5] px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                       <p className="text-xs font-bold text-[#7e4b3b]">
-                        Accepted trip not run? Void this fee to remove it from
+                        Confirmed trip not run? Void this fee to remove it from
                         the parent’s balance.
                       </p>
                       <button
@@ -4191,7 +4187,7 @@ function ParentDashboard({
               {!hasEditableLeg && (
                 <p className="mt-5 rounded-xl bg-[#e3f3d7] p-3 text-sm font-bold text-[#2f6d3a]">
                   {hasLockedLeg
-                    ? 'Accepted trips can no longer be edited or cancelled.'
+                    ? 'Confirmed trips can no longer be edited or cancelled.'
                     : 'This booking is closed and can no longer be edited or cancelled.'}
                 </p>
               )}
@@ -4500,11 +4496,13 @@ const assignedTripStatus = (trip: Trip): TripStatus => {
 function DriverTripListItem({
   trip,
   onOpen,
+  allDrivers = false,
 }: {
   trip: Trip;
   onOpen: () => void;
+  allDrivers?: boolean;
 }) {
-  const direction = assignedTripDirection(trip);
+  const direction = allDrivers ? trip.direction : assignedTripDirection(trip);
   const pickupTime =
     direction === 'home'
       ? trip.returnTime || trip.time
@@ -4516,13 +4514,16 @@ function DriverTripListItem({
       <button
         type="button"
         onClick={onOpen}
-        className="group grid min-h-[76px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-[#d7dce6] bg-white/85 px-3 py-3 text-left transition hover:border-[#6C4BD3] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] md:grid-cols-[minmax(145px,.9fr)_minmax(140px,1fr)_minmax(190px,1.25fr)_24px] md:gap-3 md:px-4"
+        className="group grid min-h-[76px] w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-[#d7dce6] bg-white/85 px-3 py-3 text-left transition hover:border-[#6C4BD3] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6C4BD3] md:grid-cols-[minmax(0,.9fr)_minmax(0,1fr)_minmax(0,1.25fr)_24px] md:gap-3 md:px-4"
         aria-label={`View trip for ${trip.children.join(' and ')} on ${formatTripDate(trip.serviceDate)}`}
       >
         <span className="col-start-1 row-start-1 min-w-0 md:col-start-2">
           <strong className="text-wrap-safe block text-sm text-[#202A44]">
             {trip.children.join(' & ')}
           </strong>
+          <span className="text-wrap-safe block text-xs text-muted-foreground">
+            {trip.parent}
+          </span>
         </span>
         <span className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-[#526078] md:col-start-1 md:row-start-1 md:block">
           <span className="block font-extrabold text-[#202A44]">
@@ -4537,7 +4538,9 @@ function DriverTripListItem({
             <DirectionBadge direction={direction} />
           </span>
           <span>
-            <Status status={assignedTripStatus(trip)} />
+            <Status
+              status={allDrivers ? trip.status : assignedTripStatus(trip)}
+            />
           </span>
         </span>
         <ChevronRight
@@ -4553,10 +4556,10 @@ function DriverTripListHeader() {
   return (
     <div
       aria-hidden="true"
-      className="mt-3 hidden grid-cols-[minmax(145px,.9fr)_minmax(140px,1fr)_minmax(190px,1.25fr)_24px] gap-3 border-b border-[#d7dce6] px-4 pb-2 text-[11px] font-black uppercase tracking-[.08em] text-[#68748a] md:grid"
+      className="mt-3 hidden grid-cols-[minmax(0,.9fr)_minmax(0,1fr)_minmax(0,1.25fr)_24px] gap-3 border-b border-[#d7dce6] px-4 pb-2 text-[11px] font-black uppercase tracking-[.08em] text-[#68748a] md:grid"
     >
       <span>Date & pickup</span>
-      <span>Child</span>
+      <span>Child & parent</span>
       <span>Direction & status</span>
       <span />
     </div>
@@ -4680,9 +4683,7 @@ function DriverTripDialog({
                   <span className="font-heading text-sm font-black text-[#202A44]">
                     {directionStyle[leg].label}
                   </span>
-                  <span className="rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-extrabold capitalize text-[#202A44]">
-                    {(legStatus || 'awaiting').replaceAll('_', ' ')}
-                  </span>
+                  <Status status={legStatus} />
                 </div>
                 <div className="grid gap-3 p-3 text-sm text-[#526078] sm:grid-cols-2">
                   <p className="flex items-center gap-2 font-bold">
@@ -4732,13 +4733,14 @@ function DriverTripDialog({
                             void updateTrip(
                               trip.id,
                               { status: 'accepted' },
-                              `${directionStyle[leg].short} trip accepted.`,
+                              `${directionStyle[leg].short} trip confirmed.`,
                               leg,
                             )
                           }
                           className="action-btn min-h-11 justify-center bg-[#2f6d3a] text-white"
                         >
-                          <Check className="size-4" aria-hidden="true" /> Accept
+                          <Check className="size-4" aria-hidden="true" />{' '}
+                          Confirm trip
                         </button>
                         <button
                           type="button"
@@ -4746,13 +4748,14 @@ function DriverTripDialog({
                             void updateTrip(
                               trip.id,
                               { status: 'declined' },
-                              `${directionStyle[leg].short} trip declined.`,
+                              `${directionStyle[leg].short} trip marked unavailable.`,
                               leg,
                             )
                           }
                           className="action-btn min-h-11 justify-center border border-[#e6a79e] bg-white text-[#a94335]"
                         >
-                          <X className="size-4" aria-hidden="true" /> Decline
+                          <X className="size-4" aria-hidden="true" /> Mark
+                          unavailable
                         </button>
                       </div>
                     )}
@@ -4914,12 +4917,25 @@ function TripDateCalendar({
         }}
       />
       <div className="mt-3 flex flex-wrap gap-3 border-t border-border pt-2.5 text-xs font-bold text-muted-foreground">
-        <Legend color="#19C3C8" label="Accepted" />
+        <Legend color="#19C3C8" label="Confirmed" />
         <Legend color="#FF6B2C" label="Awaiting" />
         <Legend color="#6C4BD3" label="Closed / unavailable" />
       </div>
     </section>
   );
+}
+
+function useBookingDayDialog() {
+  const [dayOpen, setDayOpen] = useState(false);
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const dismiss = () => {
+      if (desktop.matches) setDayOpen(false);
+    };
+    desktop.addEventListener('change', dismiss);
+    return () => desktop.removeEventListener('change', dismiss);
+  }, []);
+  return { dayOpen, setDayOpen };
 }
 
 function DriverDashboard({
@@ -4954,6 +4970,7 @@ function DriverDashboard({
     initialTripId || null,
   );
   const [tripSearch, setTripSearch] = useState('');
+  const { dayOpen, setDayOpen } = useBookingDayDialog();
   const [selectedDriverDate, setSelectedDriverDate] = useState<Date>(() => {
     const trip = trips.find(
       (item) => item.id === initialTripId && (item.schoolMine || item.homeMine),
@@ -4990,6 +5007,11 @@ function DriverDashboard({
     )
     .sort((first, second) => second.id - first.id);
   const selectedTrip = driverTrips.find((trip) => trip.id === selectedTripId);
+  const openTrip = (trip: Trip) => {
+    setSelectedTripId(trip.id);
+    void onTripOpened(trip.id);
+  };
+  const dayTitle = `Bookings on ${formatTripDate(selectedDriverDateKey)}`;
   const due = fees.fees
     .filter((fee) => ['due', 'part_paid'].includes(fee.status))
     .reduce((sum, fee) => sum + Number(fee.balance), 0);
@@ -5032,12 +5054,26 @@ function DriverDashboard({
       )}
       <Card className="mb-5">
         <div className="grid items-start gap-5 2xl:grid-cols-[320px_minmax(0,1fr)]">
-          <TripDateCalendar
-            trips={driverTrips}
-            selectedDate={selectedDriverDate}
-            onSelect={setSelectedDriverDate}
-          />
-          <section className="min-w-0">
+          <div className="min-w-0">
+            <TripDateCalendar
+              trips={driverTrips}
+              selectedDate={selectedDriverDate}
+              onSelect={(date) => {
+                setSelectedDriverDate(date);
+                setTripSearch('');
+                if (window.matchMedia('(max-width: 767px)').matches)
+                  setDayOpen(true);
+              }}
+            />
+            <button
+              type="button"
+              className="action-btn mt-3 w-full justify-center border bg-white md:hidden"
+              onClick={() => setDayOpen(true)}
+            >
+              View bookings for selected date
+            </button>
+          </div>
+          <section className="hidden min-w-0 md:block">
             <CardHeading
               title={`Trips on ${formatTripDate(selectedDriverDateKey)}`}
               subtitle="Select a child to view the route and available actions."
@@ -5063,10 +5099,7 @@ function DriverDashboard({
                 <DriverTripListItem
                   key={trip.id}
                   trip={trip}
-                  onOpen={() => {
-                    setSelectedTripId(trip.id);
-                    void onTripOpened(trip.id);
-                  }}
+                  onOpen={() => openTrip(trip)}
                 />
               ))}
             </ul>
@@ -5080,6 +5113,34 @@ function DriverDashboard({
           </section>
         </div>
       </Card>
+      {dayOpen && (
+        <BookingDayDialog title={dayTitle} onClose={() => setDayOpen(false)}>
+          <Field label="Search bookings on this date">
+            <input
+              type="search"
+              className="form-control"
+              value={tripSearch}
+              onChange={(event) => setTripSearch(event.target.value)}
+            />
+          </Field>
+          <div className="mt-4 grid gap-3">
+            {selectedDateTrips.map((trip) => (
+              <BookingDayCard
+                key={trip.id}
+                trip={trip}
+                onOpen={() => openTrip(trip)}
+              />
+            ))}
+            {!selectedDateTrips.length && (
+              <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+                {tripSearch
+                  ? 'No bookings match this search.'
+                  : 'No assigned bookings on this date.'}
+              </p>
+            )}
+          </div>
+        </BookingDayDialog>
+      )}
       {tomorrowTrip && (
         <TomorrowCard
           accountRole="driver"
@@ -5938,11 +5999,7 @@ function AdminDashboard({
   onOpenParent: () => void;
   onRemoveTrip: (trip: Trip) => Promise<void>;
   onApprovalReviewed: () => Promise<void>;
-  onCorrectTrip: (
-    trip: Trip,
-    leg: 'school' | 'home',
-    status: 'accepted' | 'completed' | 'cancelled',
-  ) => Promise<string | null>;
+  onCorrectTrip: (trip: Trip, leg: 'school' | 'home') => Promise<string | null>;
 }) {
   const [signups, setSignups] = useState<
     { id: number; fullName: string; email: string; role: Role; phone: string }[]
@@ -5950,16 +6007,10 @@ function AdminDashboard({
   const [selectedDate, setSelectedDate] = useState(
     () => new Date(`${dublinDateTime().date}T12:00:00`),
   );
-  const [dayOpen, setDayOpen] = useState(false);
+  const { dayOpen, setDayOpen } = useBookingDayDialog();
+  const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
+  const selectedTrip = trips.find((trip) => trip.id === selectedTripId);
   const dateKey = new Intl.DateTimeFormat('en-CA').format(selectedDate);
-  useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 768px)');
-    const dismiss = () => {
-      if (desktop.matches) setDayOpen(false);
-    };
-    desktop.addEventListener('change', dismiss);
-    return () => desktop.removeEventListener('change', dismiss);
-  }, []);
   const [tripSearch, setTripSearch] = useState('');
   const filteredTrips = trips
     .filter(
@@ -5991,24 +6042,27 @@ function AdminDashboard({
     } else notify('This signup could not be updated.');
   };
   const dayTitle = `Bookings on ${formatTripDate(dateKey)}`;
+  const searchField = (
+    <Field label="Search bookings on this date">
+      <input
+        value={tripSearch}
+        onChange={(event) => setTripSearch(event.target.value)}
+        placeholder="Search child, parent, driver or school"
+        className="form-control"
+        type="search"
+      />
+    </Field>
+  );
   const dayList = (
     <>
-      <Field label="Search bookings on this date">
-        <input
-          value={tripSearch}
-          onChange={(event) => setTripSearch(event.target.value)}
-          placeholder="Search child, parent, driver or school"
-          className="form-control"
-          type="search"
-        />
-      </Field>
+      {searchField}
       <div className="mt-4 grid min-w-0 gap-3">
         {filteredTrips.map((trip) => (
-          <AdminTripCard
+          <BookingDayCard
             key={trip.id}
             trip={trip}
             onRemove={() => onRemoveTrip(trip)}
-            onCorrect={(leg, status) => onCorrectTrip(trip, leg, status)}
+            onConfirm={(leg) => onCorrectTrip(trip, leg)}
           />
         ))}
         {!filteredTrips.length && (
@@ -6065,14 +6119,45 @@ function AdminDashboard({
               subtitle="All drivers and trip directions"
               badge={`${filteredTrips.length} ${filteredTrips.length === 1 ? 'booking' : 'bookings'}`}
             />
-            <div className="mt-4">{dayList}</div>
+            <div className="mt-4">{searchField}</div>
+            <DriverTripListHeader />
+            <ul className="mt-2 space-y-2">
+              {filteredTrips.map((trip) => (
+                <DriverTripListItem
+                  key={trip.id}
+                  trip={trip}
+                  allDrivers
+                  onOpen={() => setSelectedTripId(trip.id)}
+                />
+              ))}
+            </ul>
+            {!filteredTrips.length && (
+              <p className="mt-3 rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+                {tripSearch
+                  ? 'No bookings match this search.'
+                  : 'No bookings on this date.'}
+              </p>
+            )}
           </section>
         </div>
       </Card>
       {dayOpen && (
-        <AdminDayDialog title={dayTitle} onClose={() => setDayOpen(false)}>
+        <BookingDayDialog title={dayTitle} onClose={() => setDayOpen(false)}>
           {dayList}
-        </AdminDayDialog>
+        </BookingDayDialog>
+      )}
+      {selectedTrip && (
+        <BookingDayDialog
+          title="Trip details"
+          closeLabel="Close trip details"
+          onClose={() => setSelectedTripId(null)}
+        >
+          <BookingDayCard
+            trip={selectedTrip}
+            onRemove={() => onRemoveTrip(selectedTrip)}
+            onConfirm={(leg) => onCorrectTrip(selectedTrip, leg)}
+          />
+        </BookingDayDialog>
       )}
       {signups.length > 0 && (
         <Card className="mb-5 border-[#dfbd49]/60 bg-white/75 backdrop-blur-xl">
@@ -6125,16 +6210,19 @@ function AdminDashboard({
   );
 }
 
-function AdminDayDialog({
+function BookingDayDialog({
   title,
   children,
   onClose,
+  closeLabel = 'Close bookings',
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
+  closeLabel?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -6145,7 +6233,7 @@ function AdminDayDialog({
   return (
     <dialog
       ref={ref}
-      aria-labelledby="admin-day-dialog-title"
+      aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -6155,7 +6243,7 @@ function AdminDayDialog({
       <div className="flex max-h-[calc(100dvh-1.5rem)] flex-col">
         <header className="flex items-center justify-between gap-3 bg-[#202A44] px-4 py-3 text-white">
           <h2
-            id="admin-day-dialog-title"
+            id={titleId}
             className="font-heading text-lg font-black text-white"
           >
             {title}
@@ -6164,7 +6252,7 @@ function AdminDayDialog({
             type="button"
             autoFocus
             onClick={onClose}
-            aria-label="Close bookings"
+            aria-label={closeLabel}
             className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/15"
           >
             <X className="size-5" aria-hidden="true" />
@@ -6178,112 +6266,103 @@ function AdminDayDialog({
   );
 }
 
-function AdminTripCard({
+function BookingDayCard({
   trip,
   onRemove,
-  onCorrect,
+  onConfirm,
+  onOpen,
 }: {
   trip: Trip;
-  onRemove: () => Promise<void>;
-  onCorrect: (
-    leg: 'school' | 'home',
-    status: 'accepted' | 'completed' | 'cancelled',
-  ) => Promise<string | null>;
+  onRemove?: () => Promise<void>;
+  onConfirm?: (leg: 'school' | 'home') => Promise<string | null>;
+  onOpen?: () => void;
 }) {
-  const [correcting, setCorrecting] = useState(false);
-  const [correctionError, setCorrectionError] = useState('');
-  const correct = async (
-    leg: 'school' | 'home',
-    status: 'accepted' | 'completed' | 'cancelled',
-  ) => {
-    setCorrecting(true);
-    setCorrectionError('');
+  const [confirming, setConfirming] = useState(false);
+  const [confirmationError, setConfirmationError] = useState('');
+  const driverView = Boolean(onOpen);
+  const confirm = async (leg: 'school' | 'home') => {
+    if (!onConfirm) return;
+    setConfirming(true);
+    setConfirmationError('');
     try {
-      setCorrectionError((await onCorrect(leg, status)) ?? '');
+      setConfirmationError((await onConfirm(leg)) ?? '');
     } finally {
-      setCorrecting(false);
+      setConfirming(false);
     }
   };
+  const legs = (['school', 'home'] as const).filter(
+    (leg) =>
+      (trip.direction === 'both' || trip.direction === leg) &&
+      (!driverView || (leg === 'school' ? trip.schoolMine : trip.homeMine)),
+  );
   return (
     <article className="overflow-hidden rounded-2xl border border-[#d6dce7] bg-white/85 shadow-[0_8px_24px_rgba(32,42,68,.08)]">
-      <div className="flex items-start justify-between gap-3 bg-[#202A44] px-4 py-3 text-white">
+      <header className="flex items-start justify-between gap-3 bg-[#202A44] px-4 py-3 text-white">
         <div className="min-w-0">
-          <p className="text-wrap-safe text-sm font-black text-white">
-            {formatTripDate(trip.serviceDate)} · {formatClockTime(trip.time)}
+          <h3 className="text-wrap-safe font-heading text-base font-black text-white">
+            {trip.children.join(' & ')}
+          </h3>
+          <p className="text-wrap-safe text-sm font-bold text-white">
+            {trip.parent}
           </p>
-          <p className="text-wrap-safe mt-1 text-xs text-white/70">
-            {trip.school}
-          </p>
-        </div>
-        <Status status={trip.status} />
-      </div>
-      <div className="grid gap-3 p-4 text-sm sm:grid-cols-2">
-        <div className="rounded-xl bg-[#f4f1ff] p-3">
-          <p className="text-xs font-bold uppercase text-muted-foreground">
-            Family
-          </p>
-          <p className="text-wrap-safe font-black">{trip.parent}</p>
-          <p className="text-wrap-safe text-xs text-muted-foreground">
-            {trip.children.join(', ')}
+          {trip.parentPhone && (
+            <p className="text-wrap-safe text-xs text-white/80">
+              {trip.parentPhone}
+            </p>
+          )}
+          <p className="text-wrap-safe mt-1 text-xs text-white/80">
+            {formatTripDate(trip.serviceDate)} · {trip.school}
           </p>
         </div>
-        <div className="grid gap-2 sm:col-span-2">
-          {(['school', 'home'] as const)
-            .filter(
-              (leg) => trip.direction === 'both' || trip.direction === leg,
-            )
-            .map((leg) => (
-              <div key={leg}>
-                <TripLegSummary trip={trip} leg={leg} />
-                {(leg === 'school' ? trip.schoolStatus : trip.homeStatus) ===
-                  'unattended' && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button
-                      disabled={correcting}
-                      type="button"
-                      className="action-btn bg-[#202A44] text-white"
-                      onClick={() => void correct(leg, 'accepted')}
-                    >
-                      Approve {directionStyle[leg].short.toLowerCase()}
-                    </button>
-                    <button
-                      disabled={correcting}
-                      type="button"
-                      className="action-btn border bg-white"
-                      onClick={() => void correct(leg, 'completed')}
-                    >
-                      Mark {directionStyle[leg].short.toLowerCase()} completed
-                    </button>
-                    <button
-                      disabled={correcting}
-                      type="button"
-                      className="action-btn border bg-white text-[#a43f30]"
-                      onClick={() => void correct(leg, 'cancelled')}
-                    >
-                      Cancel {directionStyle[leg].short.toLowerCase()}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-        </div>
-        {correctionError && (
+        <Status status={driverView ? assignedTripStatus(trip) : trip.status} />
+      </header>
+      <div className="grid min-w-0 gap-3 p-4 text-sm">
+        {legs.map((leg) => (
+          <div key={leg}>
+            <TripLegSummary trip={trip} leg={leg} />
+            {onConfirm &&
+              (leg === 'school' ? trip.schoolStatus : trip.homeStatus) ===
+                'unattended' && (
+                <button
+                  disabled={confirming}
+                  type="button"
+                  className="action-btn mt-2 bg-[#202A44] text-white"
+                  onClick={() => void confirm(leg)}
+                >
+                  Confirm {directionStyle[leg].short.toLowerCase()} trip
+                </button>
+              )}
+          </div>
+        ))}
+        {confirmationError && (
           <p
             role="alert"
-            className="rounded-xl bg-[#fde4df] p-3 text-sm font-bold text-[#96372d] sm:col-span-2"
+            className="rounded-xl bg-[#fde4df] p-3 text-sm font-bold text-[#96372d]"
           >
-            {correctionError}
+            {confirmationError}
           </p>
         )}
-        <div className="flex items-center justify-between gap-3 border-t border-[#eadfbd] pt-3 sm:col-span-2">
-          <strong>{euro.format(trip.total)}</strong>
-          <button
-            type="button"
-            onClick={() => void onRemove()}
-            className="action-btn border border-[#e6a79e] bg-white text-[#a43f30]"
-          >
-            <Trash2 className="size-4" aria-hidden="true" /> Remove record
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eadfbd] pt-3">
+          {!driverView && <strong>{euro.format(trip.total)}</strong>}
+          {onRemove && (
+            <button
+              type="button"
+              onClick={() => void onRemove()}
+              className="action-btn border border-[#e6a79e] bg-white text-[#a43f30]"
+            >
+              <Trash2 className="size-4" aria-hidden="true" /> Remove record
+            </button>
+          )}
+          {onOpen && (
+            <button
+              type="button"
+              onClick={onOpen}
+              className="action-btn border bg-white"
+            >
+              View trip details{' '}
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     </article>
@@ -6665,12 +6744,16 @@ function DirectionBadge({ direction }: { direction: Direction }) {
     </span>
   );
 }
-function Status({ status }: { status: TripStatus }) {
+function Status({ status }: { status?: string }) {
+  const detail =
+    status && Object.hasOwn(statusStyle, status)
+      ? statusStyle[status as TripStatus]
+      : statusStyle.awaiting;
   return (
     <span
-      className={`inline-flex min-h-7 items-center rounded-full px-2.5 text-xs font-bold ${statusStyle[status].className}`}
+      className={`inline-flex min-h-7 items-center rounded-full px-2.5 text-xs font-bold ${detail.className}`}
     >
-      {statusStyle[status].label}
+      {detail.label}
     </span>
   );
 }
@@ -6693,33 +6776,6 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
     leg === 'school'
       ? `${trip.schoolDestinationAddress || trip.schoolAddress || trip.school}${trip.schoolDestinationEircode || trip.schoolEircode ? `, ${trip.schoolDestinationEircode || trip.schoolEircode}` : ''}`
       : `${trip.homeDestinationAddress || trip.address}${trip.homeDestinationEircode || trip.eircode ? `, ${trip.homeDestinationEircode || trip.eircode}` : ''}`;
-  const statusDetails: Record<string, { label: string; className: string }> = {
-    awaiting: {
-      label: 'Awaiting approval',
-      className: 'bg-[#fff1bd] text-[#765700]',
-    },
-    accepted: {
-      label: 'Accepted',
-      className: 'bg-[#e3f3d7] text-[#2f6d3a]',
-    },
-    declined: {
-      label: 'Declined',
-      className: 'bg-[#fde4df] text-[#96372d]',
-    },
-    completed: {
-      label: 'Completed',
-      className: 'bg-[#e8eee4] text-[#596653]',
-    },
-    unattended: {
-      label: 'Unattended · no fee charged',
-      className: 'bg-[#fde4df] text-[#96372d]',
-    },
-    cancelled: {
-      label: 'Cancelled · no fee due',
-      className: 'bg-[#f1edf7] text-[#6C4BD3]',
-    },
-  };
-  const detail = statusDetails[status ?? 'awaiting'] ?? statusDetails.awaiting;
   return (
     <div
       className={`rounded-xl p-3 ${leg === 'school' ? 'bg-[#fff0b7]/80' : 'bg-[#dff0f8]/80'}`}
@@ -6731,11 +6787,7 @@ function TripLegSummary({ trip, leg }: { trip: Trip; leg: 'school' | 'home' }) {
       </p>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <p className="font-bold">{driver || 'Awaiting driver'}</p>
-        <span
-          className={`rounded-full px-2 py-1 text-[11px] font-black ${detail.className}`}
-        >
-          {detail.label}
-        </span>
+        <Status status={status} />
       </div>
       <p className="mt-2 flex items-center gap-1.5 text-xs font-bold text-[#202A44]">
         <Clock3 className="size-3.5 shrink-0" aria-hidden="true" />
