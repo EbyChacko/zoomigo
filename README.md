@@ -44,4 +44,4 @@ npm run db:migrate     # apply database migrations
 
 ## About this project
 
-Built by [Eby Chacko](https://www.linkedin.com/in/eby-chacko/) as a portfolio project to practise building a full-stack, role-based web application end to end — from database design and authentication through to deployment. If I were starting again, I would invest even more in security, since security always needs improvement over time.
+Built by [Eby Chacko](https://www.linkedin.com/in/eby-chacko/) as a portfolio project to practise building a full-stack, role-based web application end to end — from database design and authentication through to deployment.
